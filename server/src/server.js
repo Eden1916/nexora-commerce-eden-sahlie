@@ -20,6 +20,8 @@ const categoryRoutes = require('./routes/category.routes');
 const cartRoutes = require('./routes/cart.routes');
 const checkoutRoutes = require('./routes/checkout.routes');
 const orderRoutes = require('./routes/order.routes');
+const disputeRoutes = require('./routes/dispute.routes');
+const adminRoutes = require('./routes/admin.routes');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/seller', sellerRoutes);
@@ -28,6 +30,8 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/cart', cartRoutes);
 app.use('/api/checkout', checkoutRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/orders', disputeRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Welcome route
 app.get("/", (req, res) => {
