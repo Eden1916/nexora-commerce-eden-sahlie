@@ -1,13 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import api from '../api/axios'
+import { useAuth } from '../context/AuthContext'
 
 export default function ProductCatalogPage() {
-  const [products, setProducts] = useState([])
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const [allProducts, setAllProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [search, setSearch] = useState('')
-  const [categoryId, setCategoryId] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState('')
+  const [priceMin, setPriceMin] = useState(0)
+  const [priceMax, setPriceMax] = useState(500)
+  const [maxPossible, setMaxPossible] = useState(500)
   const [loading, setLoading] = useState(true)
+  const [addingId, setAddingId] = useState(null)
+  const [flashMsg, setFlashMsg] = useState('')
+  const [sortBy, setSortBy] = useState('newest')
+  const [activeTab, setActiveTab] = useState('all')
 
   useEffect(() => {
     api.get('/categories').then(r => setCategories(r.data.categories))
@@ -17,68 +27,213 @@ export default function ProductCatalogPage() {
     setLoading(true)
     const params = {}
     if (search) params.search = search
-    if (categoryId) params.categoryId = categoryId
+    if (selectedCategory) params.categoryId = selectedCategory
     api.get('/products', { params })
-      .then(r => setProducts(r.data.products))
+      .then(r => {
+        setAllProducts(r.data.products)
+        // Set max price from fetched products
+        const max = Math.ceil(Math.max(...r.data.products.map(p => Number(p.price)), 0))
+        const rounded = Math.max(max, 50)
+        setMaxPossible(rounded)
+        setPriceMax(rounded)
+        setPriceMin(0)
+      })
       .finally(() => setLoading(false))
-  }, [search, categoryId])
+  }, [search, selectedCategory])
+
+  // Apply price filter client-side
+  const products = allProducts.filter(p => {
+    const price = Number(p.price)
+    return price >= priceMin && price <= priceMax
+  })
+
+  // Apply sort
+  const sortedProducts = [...products].sort((a, b) => {
+    if (sortBy === 'price_asc') return Number(a.price) - Number(b.price)
+    if (sortBy === 'price_desc') return Number(b.price) - Number(a.price)
+    if (sortBy === 'name') return a.name.localeCompare(b.name)
+    return 0 // newest — API already returns newest first
+  })
+
+  async function addToCart(e, productId) {
+    e.preventDefault()
+    if (!user) { navigate('/login'); return }
+    setAddingId(productId)
+    try {
+      await api.post('/cart/items', { productId, quantity: 1 })
+      setFlashMsg('Added to cart!')
+      setTimeout(() => setFlashMsg(''), 2000)
+    } catch (err) {
+      setFlashMsg(err.response?.data?.message || 'Failed')
+      setTimeout(() => setFlashMsg(''), 2000)
+    } finally {
+      setAddingId(null)
+    }
+  }
+
+  // Count products per category for display
+  const categoryCounts = categories.reduce((acc, c) => {
+    acc[c.id] = allProducts.filter(p => p.categoryId === c.id || p.category?.id === c.id).length
+    return acc
+  }, {})
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-gray-800 mb-6">Product Catalog</h1>
-
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
-        <input
-          type="text"
-          placeholder="Search products..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="border rounded-lg px-4 py-2 text-sm flex-1 focus:outline-none focus:ring-2 focus:ring-indigo-400"
-        />
-        <select
-          value={categoryId}
-          onChange={e => setCategoryId(e.target.value)}
-          className="border rounded-lg px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
-        >
-          <option value="">All Categories</option>
-          {categories.map(c => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
-      </div>
-
-      {/* Grid */}
-      {loading ? (
-        <p className="text-gray-400">Loading...</p>
-      ) : products.length === 0 ? (
-        <p className="text-gray-400">No products found.</p>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {products.map(p => (
-            <Link
-              key={p.id}
-              to={`/products/${p.id}`}
-              className="bg-white rounded-xl shadow hover:shadow-md transition overflow-hidden"
-            >
-              {p.imageUrl ? (
-                <img src={p.imageUrl} alt={p.name} className="w-full h-48 object-cover" />
-              ) : (
-                <div className="w-full h-48 bg-gray-100 flex items-center justify-center text-gray-300 text-4xl">📦</div>
-              )}
-              <div className="p-4">
-                <p className="text-xs text-indigo-500 font-medium mb-1">{p.category?.name}</p>
-                <h2 className="font-semibold text-gray-800 text-sm mb-1">{p.name}</h2>
-                <p className="text-xs text-gray-400 mb-2">{p.sellerProfile?.storeName}</p>
-                <div className="flex items-center justify-between">
-                  <span className="text-indigo-700 font-bold">${Number(p.price).toFixed(2)}</span>
-                  <span className="text-xs text-gray-400">{p.stock} in stock</span>
-                </div>
+    <div className="flex gap-6">
+      {/* Left sidebar — Filters */}
+      <aside className="w-48 shrink-0">
+        <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4">
+          <div className="flex justify-between items-center mb-3">
+            <span className="font-semibold text-slate-700 text-sm">Filters</span>
+            {(selectedCategory || priceMin > 0 || priceMax < maxPossible) && (
+              <button onClick={() => { setSelectedCategory(''); setPriceMin(0); setPriceMax(maxPossible) }}
+                className="text-xs text-slate-400 hover:text-slate-600">Reset</button>
+            )}
+          </div>
+          <p className="text-xs text-slate-500 font-medium mb-2 uppercase tracking-wide">Category</p>
+          <div className="space-y-1.5">
+            <label className="flex items-center justify-between cursor-pointer">
+              <div className="flex items-center gap-2">
+                <input type="radio" name="category" value="" checked={selectedCategory === ''}
+                  onChange={() => setSelectedCategory('')}
+                  className="accent-slate-700" />
+                <span className="text-sm text-slate-700">All</span>
               </div>
-            </Link>
+              <span className="text-xs text-slate-400">{products.length}</span>
+            </label>
+            {categories.map(c => (
+              <label key={c.id} className="flex items-center justify-between cursor-pointer">
+                <div className="flex items-center gap-2">
+                  <input type="radio" name="category" value={c.id} checked={selectedCategory === c.id}
+                    onChange={() => setSelectedCategory(c.id)}
+                    className="accent-slate-700" />
+                  <span className="text-sm text-slate-700">{c.name}</span>
+                </div>
+                <span className="text-xs text-slate-400">{categoryCounts[c.id] || 0}</span>
+              </label>
+            ))}
+          </div>
+
+          {/* Price range */}
+          <div className="mt-4 pt-4 border-t border-slate-100">
+            <p className="text-xs text-slate-500 font-medium mb-3 uppercase tracking-wide">Price range</p>
+            <input
+              type="range"
+              min={0}
+              max={maxPossible}
+              value={priceMax}
+              onChange={e => setPriceMax(Number(e.target.value))}
+              className="w-full accent-slate-700 mb-2"
+            />
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                value={priceMin}
+                min={0}
+                max={priceMax}
+                onChange={e => setPriceMin(Number(e.target.value))}
+                className="w-16 border border-slate-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-slate-300"
+              />
+              <span className="text-slate-300 text-xs">—</span>
+              <input
+                type="number"
+                value={priceMax}
+                min={priceMin}
+                max={maxPossible}
+                onChange={e => setPriceMax(Number(e.target.value))}
+                className="w-16 border border-slate-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-slate-300"
+              />
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main content */}
+      <div className="flex-1">
+        {/* Header */}
+        <div className="flex items-start justify-between mb-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800">Discover products</h1>
+            <p className="text-slate-500 text-sm">Find something for your everyday.</p>
+          </div>
+          <span className="text-sm text-slate-400 mt-1">{products.length} products</span>
+        </div>
+
+        {/* Search + sort bar */}
+        <div className="flex items-center gap-3 mb-2">
+          <div className="flex-1 relative">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
+            <input type="text" placeholder="Search products..."
+              value={search} onChange={e => setSearch(e.target.value)}
+              className="w-full border border-slate-200 rounded-lg pl-9 pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300 bg-white" />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-400">Sort by</span>
+            <select value={sortBy} onChange={e => setSortBy(e.target.value)}
+              className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-300">
+              <option value="newest">Featured</option>
+              <option value="price_asc">Price: Low → High</option>
+              <option value="price_desc">Price: High → Low</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Tab row */}
+        <div className="flex gap-1 mb-5 border-b border-slate-100 pb-2">
+          {[{ key: 'all', label: 'All products' }, { key: 'browse', label: 'Browse all' }].map(t => (
+            <button key={t.key} onClick={() => setActiveTab(t.key)}
+              className={`px-3 py-1.5 rounded-lg text-sm transition ${activeTab === t.key ? 'bg-slate-100 text-slate-800 font-medium' : 'text-slate-400 hover:text-slate-600'}`}>
+              {t.label}
+            </button>
           ))}
         </div>
-      )}
+
+        {flashMsg && (
+          <div className="bg-emerald-50 text-emerald-700 text-sm px-4 py-2 rounded-lg mb-4">{flashMsg}</div>
+        )}
+
+        {/* Grid */}
+        {loading ? (
+          <div className="text-center py-16 text-slate-400">Loading...</div>
+        ) : sortedProducts.length === 0 ? (
+          <div className="text-center py-16 text-slate-400">No products found.</div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {sortedProducts.map(p => (
+                <Link key={p.id} to={`/products/${p.id}`}
+                  className="bg-white rounded-xl border border-slate-100 shadow-sm hover:shadow-md transition overflow-hidden group">
+                  {p.imageUrl ? (
+                    <img src={p.imageUrl} alt={p.name} className="w-full h-40 object-cover group-hover:scale-105 transition duration-300" />
+                  ) : (
+                    <div className="w-full h-40 bg-slate-50 flex items-center justify-center text-slate-200 text-5xl">
+                      <svg className="w-16 h-16 text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      </svg>
+                    </div>
+                  )}
+                  <div className="p-3">
+                    <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">{p.category?.name}</p>
+                    <p className="font-semibold text-slate-800 text-sm mb-0.5">{p.name}</p>
+                    <p className="text-xs text-slate-400 mb-2">Sold by {p.sellerProfile?.storeName}</p>
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-800">${Number(p.price).toFixed(2)}</span>
+                      {user?.role === 'CUSTOMER' && (
+                        <button onClick={e => addToCart(e, p.id)}
+                          disabled={addingId === p.id}
+                          className="text-xs bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-200 font-medium transition disabled:opacity-50">
+                          {addingId === p.id ? '...' : '+ Add to Cart'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+            <p className="text-xs text-slate-400 mt-4">Showing 1–{sortedProducts.length} of {sortedProducts.length} products</p>
+          </>
+        )}
+      </div>
     </div>
   )
 }
