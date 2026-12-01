@@ -15,9 +15,9 @@ import AdminDashboardPage from './pages/admin/AdminDashboardPage'
 
 export default function App() {
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-slate-50">
       <Navbar />
-      <main className="max-w-6xl mx-auto px-4 py-8">
+      <main className="">
         <Routes>
           {/* Public */}
           <Route path="/" element={<ProductCatalogPage />} />

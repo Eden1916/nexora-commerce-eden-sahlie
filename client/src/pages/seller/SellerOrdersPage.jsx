@@ -1,23 +1,17 @@
 import { useEffect, useState } from 'react'
 import api from '../../api/axios'
 
-const statusColor = {
-  PROCESSING: 'bg-yellow-100 text-yellow-700',
-  SHIPPED: 'bg-blue-100 text-blue-700',
-  DELIVERED: 'bg-green-100 text-green-700',
-  CANCELLED: 'bg-red-100 text-red-700',
-}
-
-const fundColor = {
-  HELD: 'bg-gray-100 text-gray-600',
-  RELEASED: 'bg-green-100 text-green-700',
+const fundStyle = {
+  HELD: 'bg-slate-100 text-slate-600',
+  RELEASED: 'bg-emerald-100 text-emerald-700',
   REFUNDED: 'bg-purple-100 text-purple-700',
 }
 
 export default function SellerOrdersPage() {
   const [sellerOrders, setSellerOrders] = useState([])
   const [loading, setLoading] = useState(true)
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState({ text: '', error: false })
+  const [pendingStatus, setPendingStatus] = useState({})
 
   async function fetchOrders() {
     const r = await api.get('/orders/seller')
@@ -27,83 +21,145 @@ export default function SellerOrdersPage() {
 
   useEffect(() => { fetchOrders() }, [])
 
-  async function updateStatus(id, deliveryStatus) {
+  function notify(text, error = false) {
+    setMessage({ text, error })
+    setTimeout(() => setMessage({ text: '', error: false }), 2500)
+  }
+
+  async function saveStatus(id) {
+    const status = pendingStatus[id]
+    if (!status) return
     try {
-      await api.patch(`/orders/seller-orders/${id}/status`, { deliveryStatus })
-      setMessage(`Marked as ${deliveryStatus}`)
+      await api.patch(`/orders/seller-orders/${id}/status`, { deliveryStatus: status })
+      notify(`Marked as ${status}`)
       fetchOrders()
-      setTimeout(() => setMessage(''), 2500)
     } catch (err) {
-      setMessage(err.response?.data?.message || 'Failed')
+      notify(err.response?.data?.message || 'Failed', true)
     }
   }
 
-  if (loading) return <p className="text-gray-400">Loading orders...</p>
+  if (loading) return <p className="text-slate-400 py-16 text-center">Loading orders...</p>
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-gray-800 mb-6">My Orders</h1>
-      {message && <p className="text-green-600 text-sm mb-4">{message}</p>}
-
-      {sellerOrders.length === 0 ? (
-        <p className="text-gray-400">No orders yet.</p>
-      ) : (
-        <div className="space-y-4">
-          {sellerOrders.map(so => (
-            <div key={so.id} className="bg-white rounded-xl shadow p-5">
-              <div className="flex justify-between items-start mb-3">
-                <div>
-                  <p className="text-xs text-gray-400 font-mono">{so.id}</p>
-                  <p className="text-sm text-gray-600 mt-1">
-                    Customer: <span className="font-medium">{so.order.customer.name}</span> ({so.order.customer.email})
-                  </p>
-                  <p className="text-xs text-gray-400">{so.order.shippingAddress}</p>
-                  <p className="text-xs text-gray-400">{new Date(so.order.createdAt).toLocaleDateString()}</p>
-                </div>
-                <div className="flex gap-2 flex-col items-end">
-                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor[so.deliveryStatus]}`}>
-                    {so.deliveryStatus}
-                  </span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${fundColor[so.fundStatus]}`}>
-                    {so.fundStatus}
-                  </span>
-                </div>
-              </div>
-
-              <div className="text-xs text-gray-500 space-y-0.5 mb-3 border-t pt-2">
-                {so.orderItems.map(item => (
-                  <p key={item.id}>{item.product.name} × {item.quantity}</p>
-                ))}
-              </div>
-
-              <p className="text-sm font-bold text-indigo-700 mb-3">Subtotal: ${Number(so.subtotal).toFixed(2)}</p>
-
-              {so.issueReportedAt && (
-                <p className="text-xs text-orange-500 font-medium mb-2">⚠️ Issue reported: {so.issueReason}</p>
-              )}
-
-              <div className="flex gap-2">
-                {so.deliveryStatus === 'PROCESSING' && (
-                  <button
-                    onClick={() => updateStatus(so.id, 'SHIPPED')}
-                    className="text-xs bg-blue-600 text-white px-3 py-1 rounded-lg hover:bg-blue-700"
-                  >
-                    Mark Shipped
-                  </button>
-                )}
-                {so.deliveryStatus === 'SHIPPED' && (
-                  <button
-                    onClick={() => updateStatus(so.id, 'DELIVERED')}
-                    className="text-xs bg-green-600 text-white px-3 py-1 rounded-lg hover:bg-green-700"
-                  >
-                    Mark Delivered
-                  </button>
-                )}
-              </div>
+    <div className="flex gap-5">
+      {/* Left sidebar */}
+      <aside className="w-44 shrink-0">
+        <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-3">
+          <div className="flex items-center gap-2 mb-4 p-2 bg-slate-50 rounded-lg">
+            <div className="w-8 h-8 bg-slate-200 rounded-full flex items-center justify-center text-xs font-bold text-slate-600">SA</div>
+            <div>
+              <p className="text-xs font-semibold text-slate-700">Seller workspace</p>
+              <p className="text-xs text-slate-400">Your store</p>
             </div>
-          ))}
+          </div>
+          <p className="text-xs text-slate-400 uppercase tracking-wide px-2 mb-2">Management</p>
+          <nav className="space-y-1">
+            <a href="/seller/products" className="flex items-center gap-2 px-2 py-2 rounded-lg text-slate-500 hover:bg-slate-50 text-sm">
+              <span>⊞</span> Products
+            </a>
+            <div className="flex items-center gap-2 px-2 py-2 rounded-lg bg-slate-100 text-slate-800 text-sm font-medium">
+              <span>🏠</span> Orders
+            </div>
+            <div className="flex items-center gap-2 px-2 py-2 rounded-lg text-slate-500 hover:bg-slate-50 text-sm cursor-pointer">
+              <span>👤</span> Store Profile
+            </div>
+          </nav>
         </div>
-      )}
+      </aside>
+
+      {/* Main */}
+      <div className="flex-1">
+        <div className="mb-5">
+          <h1 className="text-xl font-bold text-slate-800">Orders containing my products</h1>
+          <p className="text-sm text-slate-400">Update delivery progress and track your payouts.</p>
+        </div>
+
+        {message.text && (
+          <div className={`text-sm px-4 py-3 rounded-lg mb-4 ${message.error ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>
+            {message.text}
+          </div>
+        )}
+
+        <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden mb-5">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+              <tr>
+                <th className="px-4 py-3 text-left">Order</th>
+                <th className="px-4 py-3 text-left">Customer</th>
+                <th className="px-4 py-3 text-left">Items</th>
+                <th className="px-4 py-3 text-left">Delivery status</th>
+                <th className="px-4 py-3 text-left">Fund status</th>
+                <th className="px-4 py-3 text-left">Subtotal</th>
+                <th className="px-4 py-3 text-left"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {sellerOrders.length === 0 && (
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">No orders yet.</td></tr>
+              )}
+              {sellerOrders.map(so => {
+                const allowedNext = so.deliveryStatus === 'PROCESSING' ? ['PROCESSING', 'SHIPPED']
+                  : so.deliveryStatus === 'SHIPPED' ? ['SHIPPED', 'DELIVERED']
+                  : [so.deliveryStatus]
+                return (
+                  <tr key={so.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-slate-800">#{so.order.id.slice(-3)}</p>
+                      <p className="text-xs text-slate-400">{new Date(so.order.createdAt).toLocaleDateString()}</p>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">{so.order.customer.name}</td>
+                    <td className="px-4 py-3 text-slate-500">{so.orderItems.length} item{so.orderItems.length !== 1 ? 's' : ''}</td>
+                    <td className="px-4 py-3">
+                      <select
+                        value={pendingStatus[so.id] || so.deliveryStatus}
+                        onChange={e => setPendingStatus(prev => ({ ...prev, [so.id]: e.target.value }))}
+                        disabled={so.deliveryStatus === 'DELIVERED' || so.deliveryStatus === 'CANCELLED'}
+                        className="border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-slate-300 disabled:opacity-50">
+                        {allowedNext.map(s => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`text-xs px-2 py-1 rounded-full font-medium ${fundStyle[so.fundStatus]}`}>
+                        {so.fundStatus}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-slate-800">${Number(so.subtotal).toFixed(2)}</td>
+                    <td className="px-4 py-3">
+                      {pendingStatus[so.id] && pendingStatus[so.id] !== so.deliveryStatus && (
+                        <button onClick={() => saveStatus(so.id)}
+                          className="text-xs bg-slate-700 text-white px-3 py-1.5 rounded-lg hover:bg-slate-800">
+                          Save
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* How fund release works */}
+        <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <span className="text-slate-400">ⓘ</span>
+            <p className="text-sm font-medium text-slate-600">How fund release works</p>
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            {[
+              { n: '01', title: 'Fulfil the order', desc: 'Update the delivery status as you process and ship each order.' },
+              { n: '02', title: 'Confirm delivery', desc: 'Mark the order Delivered to start the confirmation window.' },
+              { n: '03', title: 'Receive your funds', desc: 'Funds release when the customer confirms, or the window ends.' },
+            ].map(step => (
+              <div key={step.n}>
+                <p className="text-xs text-slate-400 mb-1">{step.n}</p>
+                <p className="text-sm font-semibold text-slate-700">{step.title}</p>
+                <p className="text-xs text-slate-400">{step.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
