@@ -7,7 +7,6 @@ import RegisterPage from './pages/RegisterPage'
 import ProductCatalogPage from './pages/ProductCatalogPage'
 import ProductDetailPage from './pages/ProductDetailPage'
 import CartPage from './pages/CartPage'
-import CheckoutPage from './pages/CheckoutPage'
 import OrdersPage from './pages/OrdersPage'
 import SellerProductsPage from './pages/seller/SellerProductsPage'
 import SellerOrdersPage from './pages/seller/SellerOrdersPage'
@@ -31,11 +30,6 @@ export default function App() {
           <Route path="/cart" element={
             <ProtectedRoute roles={['CUSTOMER']}>
               <CartPage />
-            </ProtectedRoute>
-          } />
-          <Route path="/checkout" element={
-            <ProtectedRoute roles={['CUSTOMER']}>
-              <CheckoutPage />
             </ProtectedRoute>
           } />
           <Route path="/orders" element={
