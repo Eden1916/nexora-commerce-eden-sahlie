@@ -45,6 +45,7 @@ export default function Navbar() {
           <>
             <Link to="/seller/products" className="text-slate-600 hover:text-slate-800">My Products</Link>
             <Link to="/seller/orders" className="text-slate-600 hover:text-slate-800">Orders</Link>
+            <Link to="/seller/profile" className="text-slate-600 hover:text-slate-800">Store Profile</Link>
           </>
         )}
 
@@ -59,7 +60,7 @@ export default function Navbar() {
         ) : (
           <button onClick={handleLogout}
             className="flex items-center gap-1.5 border border-slate-200 text-slate-600 px-3 py-1.5 rounded-lg hover:bg-slate-50 text-sm">
-            <span>👤</span> {user.name.split(' ')[0]}
+            <span>👤</span> {user.name?.split(' ')[0] || 'Account'}
           </button>
         )}
       </div>
