@@ -49,6 +49,18 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function cancelOrder(sellerOrderId) {
+    const reason = prompt('Reason for cancellation (optional):')
+    if (reason === null) return // user pressed Cancel on prompt
+    try {
+      await api.post(`/admin/orders/${sellerOrderId}/cancel`, { reason })
+      notify('Order cancelled — stock restored and funds refunded')
+      fetchAll()
+    } catch (err) {
+      notify(err.response?.data?.message || 'Failed', true)
+    }
+  }
+
   async function handleSellerApproval(id, action) {
     try {
       await api.patch(`/seller/${id}/${action}`)
@@ -393,36 +405,76 @@ export default function AdminDashboardPage() {
         {tab === 'orders' && (
           <div>
             <h1 className="text-xl font-bold text-slate-800 mb-5">All Orders</h1>
-            <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
-                  <tr>
-                    <th className="px-4 py-3 text-left">Order</th>
-                    <th className="px-4 py-3 text-left">Customer</th>
-                    <th className="px-4 py-3 text-left">Sellers</th>
-                    <th className="px-4 py-3 text-left">Total</th>
-                    <th className="px-4 py-3 text-left">Payment</th>
-                    <th className="px-4 py-3 text-left">Date</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {allOrders.length === 0 && (
-                    <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">No orders yet.</td></tr>
-                  )}
-                  {allOrders.map(order => (
-                    <tr key={order.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-medium text-slate-800">#{order.id.slice(-6)}</td>
-                      <td className="px-4 py-3 text-slate-600">{order.customer.name}</td>
-                      <td className="px-4 py-3 text-slate-500 text-xs">{order.sellerOrders.map(so => so.sellerProfile?.storeName).join(', ')}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-800">${Number(order.totalAmount).toFixed(2)}</td>
-                      <td className="px-4 py-3">
-                        <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">{order.payment?.status}</span>
-                      </td>
-                      <td className="px-4 py-3 text-slate-400 text-xs">{new Date(order.createdAt).toLocaleDateString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-4">
+              {allOrders.length === 0 && (
+                <div className="bg-white rounded-xl border border-slate-100 p-8 text-center text-slate-400">No orders yet.</div>
+              )}
+              {allOrders.map(order => (
+                <div key={order.id} className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+                  {/* Order header */}
+                  <div className="flex justify-between items-center px-4 py-3 bg-slate-50 border-b border-slate-100">
+                    <div className="flex items-center gap-4">
+                      <span className="font-semibold text-slate-800 text-sm">#{order.id.slice(-6)}</span>
+                      <span className="text-xs text-slate-400">{order.customer.name} · {order.customer.email}</span>
+                      <span className="text-xs text-slate-400">{new Date(order.createdAt).toLocaleDateString()}</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">{order.payment?.status}</span>
+                      <span className="font-bold text-slate-800 text-sm">${Number(order.totalAmount).toFixed(2)}</span>
+                    </div>
+                  </div>
+
+                  {/* Per-seller rows */}
+                  <table className="w-full text-sm">
+                    <thead className="text-slate-400 text-xs uppercase">
+                      <tr>
+                        <th className="px-4 py-2 text-left">Store</th>
+                        <th className="px-4 py-2 text-left">Items</th>
+                        <th className="px-4 py-2 text-left">Subtotal</th>
+                        <th className="px-4 py-2 text-left">Delivery</th>
+                        <th className="px-4 py-2 text-left">Funds</th>
+                        <th className="px-4 py-2 text-left">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-50">
+                      {order.sellerOrders.map(so => (
+                        <tr key={so.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-2 font-medium text-slate-700">{so.sellerProfile?.storeName}</td>
+                          <td className="px-4 py-2 text-slate-500 text-xs">
+                            {so.orderItems.map(i => `${i.product.name} ×${i.quantity}`).join(', ')}
+                          </td>
+                          <td className="px-4 py-2 text-slate-700">${Number(so.subtotal).toFixed(2)}</td>
+                          <td className="px-4 py-2">
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                              so.deliveryStatus === 'PROCESSING' ? 'bg-amber-100 text-amber-700' :
+                              so.deliveryStatus === 'SHIPPED' ? 'bg-blue-100 text-blue-700' :
+                              so.deliveryStatus === 'DELIVERED' ? 'bg-emerald-100 text-emerald-700' :
+                              'bg-red-100 text-red-600'
+                            }`}>{so.deliveryStatus}</span>
+                          </td>
+                          <td className="px-4 py-2">
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                              so.fundStatus === 'HELD' ? 'bg-slate-100 text-slate-600' :
+                              so.fundStatus === 'RELEASED' ? 'bg-emerald-100 text-emerald-700' :
+                              'bg-purple-100 text-purple-700'
+                            }`}>{so.fundStatus}</span>
+                          </td>
+                          <td className="px-4 py-2">
+                            {so.deliveryStatus === 'PROCESSING' && so.fundStatus === 'HELD' && (
+                              <button
+                                onClick={() => cancelOrder(so.id)}
+                                className="text-xs border border-red-200 text-red-500 px-3 py-1 rounded-lg hover:bg-red-50 font-medium"
+                              >
+                                Cancel order
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
             </div>
           </div>
         )}

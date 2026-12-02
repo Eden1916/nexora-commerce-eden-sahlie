@@ -3,7 +3,7 @@ const authenticate = require("../middleware/auth.middleware");
 const requireRole = require("../middleware/role.middleware");
 
 const { getDisputes, adminRelease, adminRefund } = require("../controllers/dispute.controller");
-const { getDashboard, getSellers, getAllOrders } = require("../controllers/admin.controller");
+const { getDashboard, getSellers, getAllOrders, adminCancelOrder } = require("../controllers/admin.controller");
 
 // All admin routes require ADMIN role
 router.use(authenticate, requireRole("ADMIN"));
@@ -16,6 +16,9 @@ router.get("/sellers", getSellers);
 
 // GET  /api/admin/orders — all orders
 router.get("/orders", getAllOrders);
+
+// POST /api/admin/orders/:sellerOrderId/cancel — cancel PROCESSING order, refund, restore stock
+router.post("/orders/:sellerOrderId/cancel", adminCancelOrder);
 
 // GET  /api/admin/disputes — seller orders with reported issues (HELD)
 router.get("/disputes", getDisputes);
