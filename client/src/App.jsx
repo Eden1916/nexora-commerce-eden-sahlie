@@ -11,6 +11,7 @@ import CheckoutPage from './pages/CheckoutPage'
 import OrdersPage from './pages/OrdersPage'
 import SellerProductsPage from './pages/seller/SellerProductsPage'
 import SellerOrdersPage from './pages/seller/SellerOrdersPage'
+import SellerProfilePage from './pages/seller/SellerProfilePage'
 import AdminDashboardPage from './pages/admin/AdminDashboardPage'
 
 export default function App() {
@@ -52,6 +53,11 @@ export default function App() {
           <Route path="/seller/orders" element={
             <ProtectedRoute roles={['SELLER']}>
               <SellerOrdersPage />
+            </ProtectedRoute>
+          } />
+          <Route path="/seller/profile" element={
+            <ProtectedRoute roles={['SELLER']}>
+              <SellerProfilePage />
             </ProtectedRoute>
           } />
 

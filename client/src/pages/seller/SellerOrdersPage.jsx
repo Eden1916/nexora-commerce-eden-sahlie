@@ -62,7 +62,8 @@ export default function SellerOrdersPage() {
             <div className="flex items-center gap-2 px-2 py-2 rounded-lg bg-slate-100 text-slate-800 text-sm font-medium">
               <span>🏠</span> Orders
             </div>
-            <div className="flex items-center gap-2 px-2 py-2 rounded-lg text-slate-500 hover:bg-slate-50 text-sm cursor-pointer">
+            <div className="flex items-center gap-2 px-2 py-2 rounded-lg text-slate-500 hover:bg-slate-50 text-sm cursor-pointer"
+              onClick={() => window.location.href='/seller/profile'}>
               <span>👤</span> Store Profile
             </div>
           </nav>
