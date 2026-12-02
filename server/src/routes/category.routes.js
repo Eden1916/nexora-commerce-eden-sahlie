@@ -5,12 +5,30 @@ const { PrismaPg } = require("@prisma/adapter-pg");
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
 
-// GET /api/categories — public, used to populate category dropdowns
+/**
+ * @swagger
+ * /categories:
+ *   get:
+ *     summary: List all product categories
+ *     tags: [Categories]
+ *     responses:
+ *       200:
+ *         description: Array of categories
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 status:
+ *                   type: string
+ *                 categories:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Category'
+ */
 router.get("/", async (req, res) => {
   try {
-    const categories = await prisma.category.findMany({
-      orderBy: { name: "asc" },
-    });
+    const categories = await prisma.category.findMany({ orderBy: { name: "asc" } });
     res.json({ status: "success", categories });
   } catch (err) {
     console.error("Get categories error:", err);
