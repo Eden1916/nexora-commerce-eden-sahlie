@@ -95,3 +95,54 @@ exports.listPending = async (req, res) => {
     res.status(500).json({ status: "error", message: "Internal server error" });
   }
 };
+
+exports.updateMyProfile = async (req, res) => {
+  try {
+    const { storeName, description } = req.body;
+
+    if (!storeName || !storeName.trim()) {
+      return res.status(400).json({ status: "error", message: "storeName is required" });
+    }
+
+    const profile = await prisma.sellerProfile.update({
+      where: { userId: req.user.id },
+      data: {
+        storeName: storeName.trim(),
+        description: description?.trim() || null,
+      },
+      include: {
+        user: { select: { name: true, email: true } },
+      },
+    });
+
+    res.json({ status: "success", sellerProfile: profile });
+  } catch (err) {
+    console.error("Update profile error:", err);
+    res.status(500).json({ status: "error", message: "Internal server error" });
+  }
+};
+
+exports.getMyProducts = async (req, res) => {
+  try {
+    const sellerProfile = await prisma.sellerProfile.findUnique({
+      where: { userId: req.user.id },
+    });
+
+    if (!sellerProfile) {
+      return res.status(404).json({ status: "error", message: "Seller profile not found" });
+    }
+
+    const products = await prisma.product.findMany({
+      where: { sellerId: sellerProfile.id },
+      include: {
+        category: { select: { id: true, name: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.json({ status: "success", products });
+  } catch (err) {
+    console.error("Get my products error:", err);
+    res.status(500).json({ status: "error", message: "Internal server error" });
+  }
+};
