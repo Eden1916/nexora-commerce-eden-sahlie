@@ -132,31 +132,12 @@ router.get("/pending", authenticate, requireRole("ADMIN"), listPending);
  *         description: Seller approved
  */
 router.patch("/:id/approve", authenticate, requireRole("ADMIN"), async (req, res) => {
-  req.body.decision = "APPROVED";
+  req.body = { ...req.body, decision: "APPROVED" };
   return review(req, res);
 });
 
-/**
- * @swagger
- * /seller/{id}/reject:
- *   patch:
- *     summary: Reject a seller application (Admin only)
- *     tags: [Admin]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *           format: uuid
- *     responses:
- *       200:
- *         description: Seller rejected
- */
 router.patch("/:id/reject", authenticate, requireRole("ADMIN"), async (req, res) => {
-  req.body.decision = "REJECTED";
+  req.body = { ...req.body, decision: "REJECTED" };
   return review(req, res);
 });
 

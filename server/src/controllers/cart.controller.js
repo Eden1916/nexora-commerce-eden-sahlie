@@ -119,8 +119,9 @@ exports.addItem = async (req, res) => {
 exports.updateItem = async (req, res) => {
   try {
     const { quantity } = req.body;
+    const qty = parseInt(quantity, 10);
 
-    if (quantity === undefined || quantity < 0) {
+    if (qty === undefined || isNaN(qty) || qty < 0) {
       return res.status(400).json({
         status: "error",
         message: "quantity is required and must be 0 or more",
@@ -145,7 +146,7 @@ exports.updateItem = async (req, res) => {
     }
 
     // quantity 0 means remove the item
-    if (quantity === 0) {
+    if (qty === 0) {
       await prisma.cartItem.delete({ where: { id: item.id } });
     } else {
       // Validate against stock
@@ -153,7 +154,7 @@ exports.updateItem = async (req, res) => {
         where: { id: item.productId },
       });
 
-      if (quantity > product.stock) {
+      if (qty > product.stock) {
         return res.status(400).json({
           status: "error",
           message: `Only ${product.stock} units available`,
@@ -162,7 +163,7 @@ exports.updateItem = async (req, res) => {
 
       await prisma.cartItem.update({
         where: { id: item.id },
-        data: { quantity },
+        data: { quantity: qty },
       });
     }
 
