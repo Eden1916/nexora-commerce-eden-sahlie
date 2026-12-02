@@ -70,10 +70,14 @@ exports.createProduct = async (req, res) => {
   }
 };
 
-// GET /api/products — public, supports ?search= and ?categoryId=
+// GET /api/products — public, supports ?search= ?categoryId= ?page= ?limit=
 exports.getProducts = async (req, res) => {
   try {
-    const { search, categoryId } = req.query;
+    const { search, categoryId, page = 1, limit = 6 } = req.query;
+
+    const pageNum = Math.max(1, parseInt(page))
+    const limitNum = Math.min(50, Math.max(1, parseInt(limit)))
+    const skip = (pageNum - 1) * limitNum
 
     const where = { status: "ACTIVE" };
 
@@ -85,16 +89,30 @@ exports.getProducts = async (req, res) => {
       where.categoryId = categoryId;
     }
 
-    const products = await prisma.product.findMany({
-      where,
-      include: {
-        category: { select: { id: true, name: true } },
-        sellerProfile: { select: { storeName: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const [products, total] = await Promise.all([
+      prisma.product.findMany({
+        where,
+        include: {
+          category: { select: { id: true, name: true } },
+          sellerProfile: { select: { storeName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limitNum,
+      }),
+      prisma.product.count({ where }),
+    ]);
 
-    res.json({ status: "success", products });
+    res.json({
+      status: "success",
+      products,
+      pagination: {
+        total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.ceil(total / limitNum),
+      },
+    });
   } catch (err) {
     console.error("Get products error:", err);
     res.status(500).json({ status: "error", message: "Internal server error" });
