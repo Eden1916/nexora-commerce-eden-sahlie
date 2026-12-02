@@ -26,15 +26,17 @@ export default function SellerOrdersPage() {
     setTimeout(() => setMessage({ text: '', error: false }), 2500)
   }
 
-  async function saveStatus(id) {
-    const status = pendingStatus[id]
-    if (!status) return
+  async function updateStatus(id, deliveryStatus) {
+    if (!deliveryStatus) return
     try {
-      await api.patch(`/orders/seller-orders/${id}/status`, { deliveryStatus: status })
-      notify(`Marked as ${status}`)
+      await api.patch(`/orders/seller-orders/${id}/status`, { deliveryStatus })
+      notify(`Marked as ${deliveryStatus}`)
+      setPendingStatus(prev => { const n = { ...prev }; delete n[id]; return n })
       fetchOrders()
     } catch (err) {
       notify(err.response?.data?.message || 'Failed', true)
+      // Reset dropdown to current value
+      setPendingStatus(prev => { const n = { ...prev }; delete n[id]; return n })
     }
   }
 
@@ -112,7 +114,11 @@ export default function SellerOrdersPage() {
                     <td className="px-4 py-3">
                       <select
                         value={pendingStatus[so.id] || so.deliveryStatus}
-                        onChange={e => setPendingStatus(prev => ({ ...prev, [so.id]: e.target.value }))}
+                        onChange={e => {
+                          const val = e.target.value
+                          setPendingStatus(prev => ({ ...prev, [so.id]: val }))
+                          if (val !== so.deliveryStatus) updateStatus(so.id, val)
+                        }}
                         disabled={so.deliveryStatus === 'DELIVERED' || so.deliveryStatus === 'CANCELLED'}
                         className="border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-slate-300 disabled:opacity-50">
                         {allowedNext.map(s => <option key={s} value={s}>{s}</option>)}
@@ -124,14 +130,7 @@ export default function SellerOrdersPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 font-semibold text-slate-800">${Number(so.subtotal).toFixed(2)}</td>
-                    <td className="px-4 py-3">
-                      {pendingStatus[so.id] && pendingStatus[so.id] !== so.deliveryStatus && (
-                        <button onClick={() => saveStatus(so.id)}
-                          className="text-xs bg-slate-700 text-white px-3 py-1.5 rounded-lg hover:bg-slate-800">
-                          Save
-                        </button>
-                      )}
-                    </td>
+                    <td className="px-4 py-3"></td>
                   </tr>
                 )
               })}
