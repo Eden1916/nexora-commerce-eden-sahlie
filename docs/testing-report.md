@@ -3,7 +3,7 @@
 **Intern:** Eden Sahlie  
 **Application ID:** NXT-2026-01140  
 **Project:** Nexora Commerce  
-**Testing Period:** December 1–3, 2026  
+**Testing Period:** December 1–4, 2026  
 **Testing Tools:** Postman (manual API testing), Browser (frontend UI testing)
 
 ---
@@ -29,7 +29,18 @@ Testing was conducted at two levels:
 
 ---
 
-## 3. Test Cases
+## 3. Test Summary
+
+| Category | Total | Passed | Failed |
+|----------|-------|--------|--------|
+| API test cases (TC-01 to TC-08) | 8 | 8 | 0 |
+| UI checks (Section 5) | 15 | 15 | 0 |
+
+Screenshots for each test case are stored in `docs/screenshots/` and linked under each test case.
+
+---
+
+## 4. Test Cases
 
 ### TC-01 — Multi-Seller Checkout
 
@@ -39,7 +50,13 @@ Testing was conducted at two levels:
 | **Steps** | 1. Login as customer · 2. Add product from Seller A to cart · 3. Add product from Seller B to cart · 4. POST /api/checkout with shippingAddress |
 | **Expected** | One payment record created · One parent order created · Two seller orders (one per seller) · Two HOLD fund transactions with correct per-seller amounts |
 | **Result** | ✅ PASS |
-| **Notes** | Response contained `sellerOrders` array with two entries, each with correct `subtotal`. Fund ledger showed two HOLD transactions. |
+| **Notes** | Response contained `sellerOrders` array with two entries, each with correct `subtotal`. Fund ledger showed two HOLD transactions (79.99 and 299.99) created by the same checkout, payment reference `SIM-1796392298881-BO078PZ8`. |
+
+**Evidence:**
+
+![TC-01: Checkout request and response (two seller orders)](screenshots/TC01-checkout-response.png)
+
+![TC-01: Fund ledger with two HOLD transactions](screenshots/TC01-ledger-holds.png)
 
 ---
 
@@ -53,6 +70,14 @@ Testing was conducted at two levels:
 | **Result** | ✅ PASS |
 | **Notes** | Atomic `updateMany` with `gte` condition prevented overselling. Failed checkout rolled back cleanly. |
 
+**Evidence:**
+
+![TC-02: Product stock before the test (stock = 1)](screenshots/TC02-stock-before.png)
+
+![TC-02: Two checkout responses (one success, one rejected)](screenshots/TC02-two-responses.png)
+
+![TC-02: Product stock after the test (0)](screenshots/TC02-stock-after.png)
+
 ---
 
 ### TC-03 — Seller Permissions (Isolation)
@@ -64,6 +89,10 @@ Testing was conducted at two levels:
 | **Expected** | 403 Forbidden · Seller A can only access their own seller orders |
 | **Result** | ✅ PASS |
 | **Notes** | Backend checks `sellerOrder.sellerId !== sellerProfile.id` and returns 403. |
+
+**Evidence:**
+
+![TC-03: Seller A updating Seller B order: 403 Forbidden](screenshots/TC03-seller-403.png)
 
 ---
 
@@ -77,6 +106,16 @@ Testing was conducted at two levels:
 | **Result** | ✅ PASS |
 | **Notes** | Verified stock incremented in database. Fund ledger shows HOLD then REFUND for the seller order. |
 
+**Evidence:**
+
+![TC-04: Stock before cancellation](screenshots/TC04-stock-before.png)
+
+![TC-04: Cancel response: CANCELLED](screenshots/TC04-cancel-response.png)
+
+![TC-04: Stock after cancellation (restored)](screenshots/TC04-stock-after.png)
+
+![TC-04: Fund ledger: HOLD then REFUND](screenshots/TC04-ledger.png)
+
 ---
 
 ### TC-05 — Customer Fund Release (Confirm Receipt)
@@ -88,6 +127,12 @@ Testing was conducted at two levels:
 | **Expected** | RELEASE fund transaction created · Seller order `fundStatus` becomes RELEASED · A second confirm attempt is rejected with "Funds are already released" |
 | **Result** | ✅ PASS |
 | **Notes** | Second confirm returned 400 "Funds are already released". |
+
+**Evidence:**
+
+![TC-05: Confirm receipt: funds RELEASED](screenshots/TC05-confirm.png)
+
+![TC-05: Second confirm rejected (400)](screenshots/TC05-second-confirm.png)
 
 ---
 
@@ -101,9 +146,17 @@ Testing was conducted at two levels:
 | **Result** | ✅ PASS |
 | **Notes** | `issueReportedAt` and `issueReason` persisted correctly. Admin dispute appeared in GET /api/admin/disputes. |
 
+**Evidence:**
+
+![TC-06: Report issue response with issueReportedAt](screenshots/TC06-report.png)
+
+![TC-06: Confirm receipt blocked](screenshots/TC06-confirm-blocked.png)
+
+![TC-06: Dispute listed for the admin](screenshots/TC06-dispute-list.png)
+
 ---
 
-### TC-07 — Conflict Prevention (Concurrent Release and Refund)
+### TC-07 — Conflict Prevention (Refund After Release)
 
 | Field | Detail |
 |-------|--------|
@@ -112,6 +165,12 @@ Testing was conducted at two levels:
 | **Expected** | Admin refund request rejected with "Funds are already released" · Total released plus refunded never exceeds amount held |
 | **Result** | ✅ PASS |
 | **Notes** | Backend conditional update `WHERE fund_status = 'HELD'` prevents double action. |
+
+**Evidence:**
+
+![TC-07: Funds already RELEASED](screenshots/TC07-released.png)
+
+![TC-07: Admin refund rejected](screenshots/TC07-refund-rejected.png)
 
 ---
 
@@ -125,9 +184,13 @@ Testing was conducted at two levels:
 | **Result** | ✅ PASS |
 | **Notes** | All role checks enforced by `auth.middleware.js` and `role.middleware.js`. |
 
+**Evidence:**
+
+![TC-08: Access control results (401, 403, 403, 403)](screenshots/TC08-access-control.png)
+
 ---
 
-## 4. Additional UI Tests
+## 5. Additional UI Tests
 
 | Test | Result |
 |------|--------|
@@ -149,7 +212,7 @@ Testing was conducted at two levels:
 
 ---
 
-## 5. Known Limitations
+## 6. Known Limitations
 
 | Item | Detail |
 |------|--------|
@@ -157,10 +220,12 @@ Testing was conducted at two levels:
 | No real payment gateway | Payment is simulated. All checkouts succeed with a generated transaction reference. |
 | Image upload | Products use image URLs only. File upload is deferred to Phase 2. |
 | Email notifications | Not implemented in MVP. Deferred to Phase 2. |
+| Role changes in the JWT | The user role is stored in the JWT at login, so a newly approved seller must log in again to get seller access. |
+| Automated tests | Testing is manual (Postman and browser). Automated tests with Jest and Supertest are deferred to Phase 2. |
 
 ---
 
-## 6. Acceptance Criteria Status
+## 7. Acceptance Criteria Status
 
 | Criteria | Status |
 |----------|--------|
