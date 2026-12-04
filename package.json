@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "@prisma/client": "^7.10.1"
+  },
+  "devDependencies": {
+    "@prisma/prisma7": "^7.10.1"
+  },
+  "overrides": {
+    "effect": "3.22.5"
+  }
+}
