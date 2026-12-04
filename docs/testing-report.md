@@ -54,7 +54,9 @@ Screenshots for each test case are stored in `docs/screenshots/` and linked unde
 
 **Evidence:**
 
-![TC-01: Checkout request and response (two seller orders)](screenshots/TC01-checkout-response.png)
+![TC-01: Checkout request and response, part 1 (request and first seller order)](screenshots/TC01-checkout-response-1.png)
+
+![TC-01: Checkout response, part 2 (second seller order and payment)](screenshots/TC01-checkout-response-2.png)
 
 ![TC-01: Fund ledger with two HOLD transactions](screenshots/TC01-ledger-holds.png)
 
@@ -74,7 +76,9 @@ Screenshots for each test case are stored in `docs/screenshots/` and linked unde
 
 ![TC-02: Product stock before the test (stock = 1)](screenshots/TC02-stock-before.png)
 
-![TC-02: Two checkout responses (one success, one rejected)](screenshots/TC02-two-responses.png)
+![TC-02: First checkout response (success)](screenshots/TC02-response-1.png)
+
+![TC-02: Second checkout response (rejected)](screenshots/TC02-response-2.png)
 
 ![TC-02: Product stock after the test (0)](screenshots/TC02-stock-after.png)
 
