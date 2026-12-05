@@ -2,7 +2,7 @@
 
 **Multi-Seller Marketplace Platform**
 
-Eden Sahlie · NXT-2026-01140 · Nexora Tech Internship Program
+Eden Sahlie · NXT-2026-01140 · Nexora Technologies Internship Program
 
 ---
 
@@ -83,6 +83,9 @@ DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/nexora_commerce"
 JWT_SECRET="your_jwt_secret_here"
 PORT=5000
 NODE_ENV=development
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=change-me
+ADMIN_NAME=Administrator
 ```
 
 Run the database migrations:
@@ -97,35 +100,12 @@ Generate the Prisma client:
 npx prisma generate
 ```
 
-Seed the admin account directly in the database (admin accounts are not created through the API):
-
-```sql
-INSERT INTO users (id, name, email, password_hash, role, created_at)
-VALUES (
-  gen_random_uuid(),
-  'Administrator',
-  'admin@nexora.com',
-  '$2b$10$REPLACE_WITH_BCRYPT_HASH',
-  'ADMIN',
-  NOW()
-);
-```
-
-To generate a bcrypt hash for the admin password, run this in the `server/` directory:
+Seed the database:
 
 ```bash
-node -e "const b=require('bcrypt'); b.hash('yourpassword',10).then(h=>console.log(h))"
+npm run seed
 ```
-
-Seed categories:
-
-```sql
-INSERT INTO categories (id, name) VALUES
-  (gen_random_uuid(), 'Electronics'),
-  (gen_random_uuid(), 'Fashion'),
-  (gen_random_uuid(), 'Home'),
-  (gen_random_uuid(), 'Beauty');
-```
+The seed script creates the product categories (Electronics, Fashion, Home & Kitchen, Books, Beauty & Personal Care, Sports & Outdoors, Toys & Games, Groceries) and, because admin accounts are not created through the API, the administrator account from ADMIN_EMAIL, ADMIN_PASSWORD and ADMIN_NAME in .env. If ADMIN_PASSWORD is not set, the admin step is skipped. The script is safe to run more than once: existing categories and the existing admin are not duplicated.
 
 ### 3. Start the backend
 
@@ -155,6 +135,9 @@ The frontend runs on `http://localhost:5173`. All `/api` requests are proxied to
 | `JWT_SECRET` | Secret key for signing JWT tokens |
 | `PORT` | Backend port (default: 5000) |
 | `NODE_ENV` | `development` or `production` |
+| `ADMIN_EMAIL` | Email of the administrator created by `npm run seed` |
+| `ADMIN_PASSWORD` | Password of the administrator created by `npm run seed` (admin step is skipped if empty) |
+| `ADMIN_NAME` | Display name of the administrator (default: `Administrator`)|
 
 ---
 
