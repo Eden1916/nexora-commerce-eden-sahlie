@@ -50,7 +50,7 @@ Screenshots for each test case are stored in `docs/screenshots/` and linked unde
 | **Steps** | 1. Login as customer · 2. Add product from Seller A to cart · 3. Add product from Seller B to cart · 4. POST /api/checkout with shippingAddress |
 | **Expected** | One payment record created · One parent order created · Two seller orders (one per seller) · Two HOLD fund transactions with correct per-seller amounts |
 | **Result** | ✅ PASS |
-| **Notes** | Response contained `sellerOrders` array with two entries, each with correct `subtotal`. Fund ledger showed two HOLD transactions (79.99 and 299.99) created by the same checkout, payment reference `SIM-1796392298881-BO078PZ8`. |
+| **Notes** | Response contained `sellerOrders` array with two entries, each with correct `subtotal`. Fund ledger showed two HOLD transactions (79.99 and 299.99) created by the same checkout, payment reference `SIM-1796392298881-BO078PZ8`. The checkout screenshot shows a subtotal of 79.98999999999999: this came from a test product whose stored price had a floating-point artifact. The price was corrected in the database to 79.99, and new checkouts return the correct value. |
 
 **Evidence:**
 
