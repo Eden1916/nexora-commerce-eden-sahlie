@@ -1,5 +1,6 @@
 const router = require("express").Router();
 const { register, login } = require("../controllers/auth.controller");
+const { validateRegister, validateLogin } = require("../middleware/validate.middleware");
 
 /**
  * @swagger
@@ -43,7 +44,7 @@ const { register, login } = require("../controllers/auth.controller");
  *       409:
  *         description: Email already in use
  */
-router.post("/register", register);
+router.post("/register", validateRegister, register);
 
 /**
  * @swagger
@@ -82,6 +83,6 @@ router.post("/register", register);
  *       401:
  *         description: Invalid credentials
  */
-router.post("/login", login);
+router.post("/login", validateLogin, login);
 
 module.exports = router;

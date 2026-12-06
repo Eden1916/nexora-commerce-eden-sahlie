@@ -8,6 +8,10 @@ const {
   updateProduct,
   deleteProduct,
 } = require("../controllers/product.controller");
+const {
+  validateProductCreate,
+  validateProductUpdate,
+} = require("../middleware/validate.middleware");
 
 /**
  * @swagger
@@ -95,7 +99,7 @@ const {
  *         description: Seller not approved
  */
 router.get("/", getProducts);
-router.post("/", authenticate, requireRole("SELLER"), createProduct);
+router.post("/", authenticate, requireRole("SELLER"), validateProductCreate, createProduct);
 
 /**
  * @swagger
@@ -175,7 +179,7 @@ router.post("/", authenticate, requireRole("SELLER"), createProduct);
  *         description: Not your product
  */
 router.get("/:id", getProductById);
-router.patch("/:id", authenticate, requireRole("SELLER"), updateProduct);
+router.patch("/:id", authenticate, requireRole("SELLER"), validateProductUpdate, updateProduct);
 router.delete("/:id", authenticate, requireRole("SELLER"), deleteProduct);
 
 module.exports = router;
