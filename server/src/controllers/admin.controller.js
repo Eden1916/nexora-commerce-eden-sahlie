@@ -1,8 +1,6 @@
-const { PrismaClient } = require("../../generated/prisma");
-const { PrismaPg } = require("@prisma/adapter-pg");
-
-const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
-const prisma = new PrismaClient({ adapter });
+const prisma = require("../config/prisma");
+const { adminCancelOrder } = require("../services/order.service");
+const AppError = require("../errors/AppError");
 
 // GET /api/admin/dashboard
 // Returns counts: users, sellers (approved), products, orders
@@ -84,68 +82,7 @@ exports.adminCancelOrder = async (req, res) => {
     const { sellerOrderId } = req.params;
     const { reason } = req.body;
 
-    const sellerOrder = await prisma.sellerOrder.findUnique({
-      where: { id: sellerOrderId },
-      include: { orderItems: true },
-    });
-
-    if (!sellerOrder) {
-      return res.status(404).json({ status: "error", message: "Seller order not found" });
-    }
-
-    if (sellerOrder.deliveryStatus !== "PROCESSING") {
-      return res.status(400).json({
-        status: "error",
-        message: `Only PROCESSING orders can be cancelled. This order is ${sellerOrder.deliveryStatus}.`,
-      });
-    }
-
-    if (sellerOrder.fundStatus !== "HELD") {
-      return res.status(400).json({
-        status: "error",
-        message: `Funds are already ${sellerOrder.fundStatus.toLowerCase()}`,
-      });
-    }
-
-    const payment = await prisma.payment.findUnique({
-      where: { orderId: sellerOrder.orderId },
-    });
-
-    const result = await prisma.$transaction(async (tx) => {
-      const updated = await tx.sellerOrder.updateMany({
-        where: { id: sellerOrderId, deliveryStatus: "PROCESSING", fundStatus: "HELD" },
-        data: {
-          deliveryStatus: "CANCELLED",
-          fundStatus: "REFUNDED",
-          refundedAmount: sellerOrder.subtotal,
-        },
-      });
-
-      if (updated.count === 0) {
-        throw new Error("Order state changed before cancellation could complete. Please retry.");
-      }
-
-      const fundTransaction = await tx.fundTransaction.create({
-        data: {
-          sellerOrderId,
-          paymentId: payment.id,
-          orderItemId: null,
-          amount: sellerOrder.subtotal,
-          transactionType: "REFUND",
-          createdBy: req.user.id,
-          reason: reason?.trim() || "Admin cancelled unshipped order",
-        },
-      });
-
-      for (const item of sellerOrder.orderItems) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { stock: { increment: item.quantity } },
-        });
-      }
-
-      return { fundTransaction };
-    });
+    const result = await adminCancelOrder(req.user.id, sellerOrderId, reason);
 
     res.json({
       status: "success",
@@ -153,10 +90,10 @@ exports.adminCancelOrder = async (req, res) => {
       fundTransaction: result.fundTransaction,
     });
   } catch (err) {
-    console.error("Admin cancel order error:", err);
-    if (err.message.includes("Order state changed")) {
-      return res.status(409).json({ status: "error", message: err.message });
+    if (err instanceof AppError) {
+      return res.status(err.statusCode).json({ status: "error", message: err.message });
     }
+    console.error("Admin cancel order error:", err);
     res.status(500).json({ status: "error", message: "Internal server error" });
   }
 };
