@@ -2,6 +2,7 @@ const router = require("express").Router();
 const authenticate = require("../middleware/auth.middleware");
 const requireRole = require("../middleware/role.middleware");
 const { checkout } = require("../controllers/checkout.controller");
+const { validateCheckout } = require("../middleware/validate.middleware");
 
 /**
  * @swagger
@@ -55,6 +56,6 @@ const { checkout } = require("../controllers/checkout.controller");
  *       409:
  *         description: Stock changed during checkout (concurrent purchase)
  */
-router.post("/", authenticate, requireRole("CUSTOMER"), checkout);
+router.post("/", authenticate, requireRole("CUSTOMER"), validateCheckout, checkout);
 
 module.exports = router;

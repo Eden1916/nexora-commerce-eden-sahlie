@@ -1,6 +1,10 @@
 const router = require("express").Router();
 const authenticate = require("../middleware/auth.middleware");
 const { getCart, addItem, updateItem, removeItem } = require("../controllers/cart.controller");
+const {
+  validateCartItem,
+  validateCartQuantityUpdate,
+} = require("../middleware/validate.middleware");
 
 /**
  * @swagger
@@ -53,7 +57,7 @@ router.get("/", authenticate, getCart);
  *       400:
  *         description: Insufficient stock
  */
-router.post("/items", authenticate, addItem);
+router.post("/items", authenticate, validateCartItem, addItem);
 
 /**
  * @swagger
@@ -100,7 +104,7 @@ router.post("/items", authenticate, addItem);
  *       200:
  *         description: Item removed
  */
-router.patch("/items/:itemId", authenticate, updateItem);
+router.patch("/items/:itemId", authenticate, validateCartQuantityUpdate, updateItem);
 router.delete("/items/:itemId", authenticate, removeItem);
 
 module.exports = router;

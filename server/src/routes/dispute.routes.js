@@ -2,6 +2,7 @@ const router = require("express").Router();
 const authenticate = require("../middleware/auth.middleware");
 const requireRole = require("../middleware/role.middleware");
 const { reportIssue } = require("../controllers/dispute.controller");
+const { validateReport } = require("../middleware/validate.middleware");
 
 /**
  * @swagger
@@ -42,6 +43,7 @@ router.post(
   "/seller-orders/:sellerOrderId/report",
   authenticate,
   requireRole("CUSTOMER"),
+  validateReport,
   reportIssue
 );
 
