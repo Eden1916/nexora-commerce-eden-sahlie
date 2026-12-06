@@ -1,6 +1,12 @@
 const prisma = require("../config/prisma");
 const AppError = require("../errors/AppError");
 
+// Round a money value to 2 decimal places (avoids floating-point drift,
+// e.g. 79.99 * 3 = 239.96999999999997)
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
 // POST /api/checkout — business logic for checkout
 // Runs the whole flow inside one transaction:
 // cart load, empty-cart check, HIDDEN product check, atomic stock
@@ -75,17 +81,19 @@ async function processCheckout(customerId, shippingAddress) {
       sellerGroups[sellerId].push(item);
     }
 
-    // 4. Compute totals
+    // 4. Compute totals (rounded to 2 decimals; total = sum of rounded subtotals)
     let totalAmount = 0;
     const sellerSubtotals = {};
     for (const [sellerId, items] of Object.entries(sellerGroups)) {
       let subtotal = 0;
       for (const item of items) {
-        subtotal += item.product.price * item.quantity;
+        subtotal += Number(item.product.price) * item.quantity;
       }
+      subtotal = round2(subtotal);
       sellerSubtotals[sellerId] = subtotal;
       totalAmount += subtotal;
     }
+    totalAmount = round2(totalAmount);
 
     // 5. Create Order
     const order = await tx.order.create({

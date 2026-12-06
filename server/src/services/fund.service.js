@@ -11,13 +11,27 @@ async function releaseFundsOnConfirm({ sellerOrder, payment, userId }) {
   const sellerOrderId = sellerOrder.id;
 
   return prisma.$transaction(async (tx) => {
-    const updatedSellerOrder = await tx.sellerOrder.update({
-      where: { id: sellerOrderId },
+    // Guarded update: only succeeds while funds are HELD and no issue
+    // has been reported since the pre-check (race hardening).
+    const updated = await tx.sellerOrder.updateMany({
+      where: { id: sellerOrderId, fundStatus: "HELD", issueReportedAt: null },
       data: {
         fundStatus: "RELEASED",
         releasedAmount: sellerOrder.subtotal,
         deliveredAt: sellerOrder.deliveredAt ?? new Date(),
       },
+    });
+
+    if (updated.count === 0) {
+      throw new AppError(
+        "Order state changed before the fund action could complete. Please retry.",
+        409
+      );
+    }
+
+    // Re-read to return the same shape as before
+    const updatedSellerOrder = await tx.sellerOrder.findUnique({
+      where: { id: sellerOrderId },
     });
 
     const fundTransaction = await tx.fundTransaction.create({
@@ -42,12 +56,25 @@ async function releaseFundsByAdmin({ sellerOrder, payment, adminId, reason }) {
   const sellerOrderId = sellerOrder.id;
 
   return prisma.$transaction(async (tx) => {
-    const updated = await tx.sellerOrder.update({
-      where: { id: sellerOrderId },
+    // Guarded update: only succeeds while funds are HELD (race hardening).
+    const updated = await tx.sellerOrder.updateMany({
+      where: { id: sellerOrderId, fundStatus: "HELD" },
       data: {
         fundStatus: "RELEASED",
         releasedAmount: sellerOrder.subtotal,
       },
+    });
+
+    if (updated.count === 0) {
+      throw new AppError(
+        "Order state changed before the fund action could complete. Please retry.",
+        409
+      );
+    }
+
+    // Re-read to return the same shape as before
+    const reloaded = await tx.sellerOrder.findUnique({
+      where: { id: sellerOrderId },
     });
 
     const fundTransaction = await tx.fundTransaction.create({
@@ -62,7 +89,7 @@ async function releaseFundsByAdmin({ sellerOrder, payment, adminId, reason }) {
       },
     });
 
-    return { updated, fundTransaction };
+    return { updated: reloaded, fundTransaction };
   });
 }
 
@@ -72,12 +99,25 @@ async function refundFundsByAdmin({ sellerOrder, payment, adminId, reason }) {
   const sellerOrderId = sellerOrder.id;
 
   return prisma.$transaction(async (tx) => {
-    const updated = await tx.sellerOrder.update({
-      where: { id: sellerOrderId },
+    // Guarded update: only succeeds while funds are HELD (race hardening).
+    const updated = await tx.sellerOrder.updateMany({
+      where: { id: sellerOrderId, fundStatus: "HELD" },
       data: {
         fundStatus: "REFUNDED",
         refundedAmount: sellerOrder.subtotal,
       },
+    });
+
+    if (updated.count === 0) {
+      throw new AppError(
+        "Order state changed before the fund action could complete. Please retry.",
+        409
+      );
+    }
+
+    // Re-read to return the same shape as before
+    const reloaded = await tx.sellerOrder.findUnique({
+      where: { id: sellerOrderId },
     });
 
     const fundTransaction = await tx.fundTransaction.create({
@@ -92,7 +132,7 @@ async function refundFundsByAdmin({ sellerOrder, payment, adminId, reason }) {
       },
     });
 
-    return { updated, fundTransaction };
+    return { updated: reloaded, fundTransaction };
   });
 }
 
