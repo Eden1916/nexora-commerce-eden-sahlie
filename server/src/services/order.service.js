@@ -179,6 +179,15 @@ async function updateDeliveryStatus(userId, sellerOrderId, deliveryStatus) {
     throw new AppError("Forbidden", 403);
   }
 
+  // Cannot update inactive orders
+  if (sellerOrder.deliveryStatus === "CANCELLED") {
+    throw new AppError("Cannot update a cancelled order", 400);
+  }
+
+  if (sellerOrder.fundStatus === "REFUNDED") {
+    throw new AppError("Cannot update an order whose funds were refunded", 400);
+  }
+
   // Enforce progression: PROCESSING → SHIPPED → DELIVERED
   const statusRank = { PROCESSING: 0, SHIPPED: 1, DELIVERED: 2, CANCELLED: -1 };
   if (statusRank[deliveryStatus] <= statusRank[sellerOrder.deliveryStatus]) {

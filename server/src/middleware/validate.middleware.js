@@ -78,15 +78,18 @@ function validateCartItem(req, res, next) {
     return fail(res, "productId and a quantity of at least 1 are required");
   }
 
+  if (quantity === undefined || quantity === null) {
+    return fail(res, "productId and a quantity of at least 1 are required");
+  }
+
   const qty = typeof quantity === "string" ? Number(quantity) : quantity;
   if (
-    quantity === undefined ||
-    quantity === null ||
     typeof qty !== "number" ||
+    !Number.isFinite(qty) ||
     !Number.isInteger(qty) ||
     qty < 1
   ) {
-    return fail(res, "productId and a quantity of at least 1 are required");
+    return fail(res, "quantity must be a whole number of at least 1");
   }
 
   next();

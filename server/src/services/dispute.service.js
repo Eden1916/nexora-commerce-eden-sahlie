@@ -104,6 +104,13 @@ async function adminRelease(adminId, sellerOrderId, reason) {
     );
   }
 
+  if (sellerOrder.issueReportedAt === null) {
+    throw new AppError(
+      "No issue has been reported on this order. Use order cancellation for unshipped orders.",
+      400
+    );
+  }
+
   const payment = await prisma.payment.findUnique({
     where: { orderId: sellerOrder.orderId },
   });
@@ -125,6 +132,13 @@ async function adminRefund(adminId, sellerOrderId, reason) {
   if (sellerOrder.fundStatus !== "HELD") {
     throw new AppError(
       `Funds are already ${sellerOrder.fundStatus.toLowerCase()}`,
+      400
+    );
+  }
+
+  if (sellerOrder.issueReportedAt === null) {
+    throw new AppError(
+      "No issue has been reported on this order. Use order cancellation for unshipped orders.",
       400
     );
   }
