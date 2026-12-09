@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
+const prisma = require("../config/prisma");
 
-module.exports = function authenticate(req, res, next) {
+module.exports = async function authenticate(req, res, next) {
   const header = req.headers.authorization;
 
   if (!header || !header.startsWith("Bearer ")) {
@@ -11,7 +12,17 @@ module.exports = function authenticate(req, res, next) {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded; // { id, role, email }
+
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      select: { id: true, email: true, role: true },
+    });
+
+    if (!user) {
+      return res.status(401).json({ status: "error", message: "Invalid token" });
+    }
+
+    req.user = { id: user.id, email: user.email, role: user.role };
     next();
   } catch (err) {
     return res.status(401).json({ status: "error", message: "Invalid or expired token" });
