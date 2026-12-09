@@ -63,6 +63,14 @@ exports.review = async (req, res) => {
       return res.status(400).json({ status: "error", message: "decision must be APPROVED or REJECTED" });
     }
 
+    const existing = await prisma.sellerProfile.findUnique({
+      where: { id: sellerId },
+    });
+
+    if (!existing) {
+      return res.status(404).json({ status: "error", message: "Seller profile not found" });
+    }
+
     const profile = await prisma.sellerProfile.update({
       where: { id: sellerId },
       data: {
@@ -73,6 +81,9 @@ exports.review = async (req, res) => {
 
     res.json({ status: "success", sellerProfile: profile });
   } catch (err) {
+    if (err.code === "P2025") {
+      return res.status(404).json({ status: "error", message: "Seller profile not found" });
+    }
     console.error("Review seller error:", err);
     res.status(500).json({ status: "error", message: "Internal server error" });
   }

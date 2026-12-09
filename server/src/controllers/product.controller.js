@@ -28,6 +28,7 @@ exports.createProduct = async (req, res) => {
       return res.status(403).json({
         status: "error",
         message: "Seller account is not approved yet",
+        approvalStatus: sellerProfile.approvalStatus,
       });
     }
 
@@ -148,6 +149,14 @@ exports.updateProduct = async (req, res) => {
       return res.status(404).json({ status: "error", message: "Seller profile not found" });
     }
 
+        if (sellerProfile.approvalStatus !== "APPROVED") {
+      return res.status(403).json({
+        status: "error",
+        message: "Seller account is not approved yet",
+        approvalStatus: sellerProfile.approvalStatus,
+      });
+    }
+
     // Verify product belongs to this seller
     const existing = await prisma.product.findUnique({
       where: { id: req.params.id },
@@ -196,6 +205,14 @@ exports.deleteProduct = async (req, res) => {
 
     if (!sellerProfile) {
       return res.status(404).json({ status: "error", message: "Seller profile not found" });
+    }
+
+        if (sellerProfile.approvalStatus !== "APPROVED") {
+      return res.status(403).json({
+        status: "error",
+        message: "Seller account is not approved yet",
+        approvalStatus: sellerProfile.approvalStatus,
+      });
     }
 
     const existing = await prisma.product.findUnique({
