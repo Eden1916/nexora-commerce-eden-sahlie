@@ -6,6 +6,8 @@ export default function CartPage() {
   const [cart, setCart] = useState(null)
   const [loading, setLoading] = useState(true)
   const [shippingAddress, setShippingAddress] = useState({ fullName: '', street: '', city: '', postalCode: '' })
+  const [phone, setPhone] = useState('')
+  const [phoneError, setPhoneError] = useState('')
   const [checkoutLoading, setCheckoutLoading] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -32,8 +34,16 @@ export default function CartPage() {
   async function handleCheckout(e) {
     e.preventDefault()
     setError('')
+
+    const normalizedPhone = phone.trim()
+    if (!/^\+?[0-9][0-9 -]{7,10}[0-9]$/.test(normalizedPhone)) {
+      setPhoneError('A valid phone number is required (9-12 digits, optional leading +)')
+      return
+    }
+    setPhoneError('')
+
     setCheckoutLoading(true)
-    const fullAddress = `${shippingAddress.fullName}, ${shippingAddress.street}, ${shippingAddress.city} ${shippingAddress.postalCode}`
+    const fullAddress = `${shippingAddress.fullName}, ${shippingAddress.street}, ${shippingAddress.city} ${shippingAddress.postalCode} | Phone: ${normalizedPhone}`
     try {
       const { data } = await api.post('/checkout', { shippingAddress: fullAddress })
       setResult(data)
@@ -169,6 +179,11 @@ export default function CartPage() {
                     onChange={e => setShippingAddress({ ...shippingAddress, postalCode: e.target.value })}
                     className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300" />
                 </div>
+                <input type="tel" placeholder="Phone number (e.g. +251 911 234 567)" value={phone}
+                  onChange={e => { setPhone(e.target.value); if (phoneError) setPhoneError('') }}
+                  className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 ${phoneError ? 'border-red-300 focus:ring-red-200' : 'border-slate-200 focus:ring-slate-300'}`}
+                  required />
+                {phoneError && <p className="text-red-500 text-xs -mt-1">{phoneError}</p>}
 
                 {/* Order summary */}
                 <div className="pt-3 border-t border-slate-100">
