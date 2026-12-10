@@ -48,6 +48,9 @@ function validateLogin(req, res, next) {
 
 // ─── CHECKOUT ────────────────────────────────────────────────────────────────
 
+const PHONE_PORTION_PATTERN = /(?:^|,\s*|\s)\|\s*Phone:\s*(\+?[0-9][0-9 -]{7,10}[0-9])\s*$/;
+const PHONE_DIGITS_PATTERN = /^\+?\d{9,12}$/;
+
 function validateCheckout(req, res, next) {
   const body = req.body || {};
   const { shippingAddress } = body;
@@ -61,6 +64,18 @@ function validateCheckout(req, res, next) {
   }
   if (shippingAddress.trim().length > 500) {
     return fail(res, "shippingAddress must be 500 characters or less");
+  }
+
+  // The client appends "| Phone: <number>" to the address string.
+  // Require that portion to be present and valid: optional leading +,
+  // then 9-15 digits total (spaces and dashes allowed in between).
+  const phoneMatch = shippingAddress.match(PHONE_PORTION_PATTERN);
+  if (!phoneMatch) {
+    return fail(res, "A valid phone number is required");
+  }
+  const digitsOnly = phoneMatch[1].replace(/[\s-]/g, "");
+  if (!PHONE_DIGITS_PATTERN.test(digitsOnly)) {
+    return fail(res, "A valid phone number is required");
   }
 
   next();
