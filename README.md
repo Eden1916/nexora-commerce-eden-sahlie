@@ -6,6 +6,32 @@ Eden Sahlie · NXT-2026-01140 · Nexora Technologies Internship Program
 
 ---
 
+## Run with Docker
+
+Prerequisite: [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine + Docker Compose v2).
+
+Start everything with a single command from the project root:
+
+```
+docker compose up --build
+```
+
+- App (nginx-served client): http://localhost:8080
+- API (Express server): http://localhost:5000
+- Swagger UI: http://localhost:8080/api-docs
+
+The default admin credentials come from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (defaults: `admin@nexora.com` / `Admin@12345`). Override them by setting the variables in a root `.env` file or your environment, e.g.:
+
+```
+JWT_SECRET=your-strong-secret
+ADMIN_EMAIL=admin@yourdomain.com
+ADMIN_PASSWORD=YourStrongPassword
+```
+
+Change them outside demos. Stop with `docker compose down`; reset all data (including the database volume) with `docker compose down -v`. The seed is idempotent and runs on every start.
+
+---
+
 ## Overview
 
 Nexora Commerce is a full-stack web application where independent sellers list products and customers buy from multiple sellers in a single checkout. Payment is simulated. Funds are held after checkout and released only when the customer confirms receipt or the administrator intervenes.
