@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../../api/axios'
 import { useNotifications } from '../../context/NotificationContext'
+import { getOrderOverallStatus, orderToneClass } from '../../utils/orderStatus'
 
 const fundBadge = {
   HOLD: 'bg-slate-100 text-slate-600',
@@ -416,10 +417,23 @@ export default function AdminDashboardPage() {
                 <div key={order.id} className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
                   {/* Order header */}
                   <div className="flex justify-between items-center px-4 py-3 bg-slate-50 border-b border-slate-100">
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-4 flex-wrap">
                       <span className="font-semibold text-slate-800 text-sm">#{order.id.slice(-6)}</span>
                       <span className="text-xs text-slate-400">{order.customer.name} · {order.customer.email}</span>
                       <span className="text-xs text-slate-400">{new Date(order.createdAt).toLocaleDateString()}</span>
+                      {(() => {
+                        const overall = getOrderOverallStatus(order.sellerOrders)
+                        return (
+                          <>
+                            <span className={`text-xs px-2 py-0.5 rounded-full ${orderToneClass[overall.tone]}`}>
+                              {overall.label}{overall.detail ? ` · ${overall.detail}` : ''}
+                            </span>
+                            {overall.disputeOpen && (
+                              <span className="text-xs px-2 py-0.5 rounded-full bg-red-50 text-red-600 border border-red-100">Dispute open</span>
+                            )}
+                          </>
+                        )
+                      })()}
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">{order.payment?.status}</span>

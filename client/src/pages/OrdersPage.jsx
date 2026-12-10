@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../api/axios'
 import { useNotifications } from '../context/NotificationContext'
+import { getOrderOverallStatus, orderToneClass, deliveryStatusClass } from '../utils/orderStatus'
 
 const statusStep = { PROCESSING: 0, SHIPPED: 1, DELIVERED: 2 }
 const fundStyle = {
@@ -105,7 +106,7 @@ export default function OrdersPage() {
           <div className="w-56 shrink-0 space-y-2">
             {orders.map(order => {
               const isSelected = displayOrder?.id === order.id
-              const overallStatus = order.sellerOrders.every(so => so.deliveryStatus === 'DELIVERED') ? 'Completed' : 'In progress'
+              const overall = getOrderOverallStatus(order.sellerOrders)
               return (
                 <div key={order.id}
                   onClick={() => setSelectedOrder(order)}
@@ -115,9 +116,14 @@ export default function OrdersPage() {
                     <span className="text-xs">›</span>
                   </div>
                   <p className="text-xs text-slate-400">{new Date(order.createdAt).toLocaleDateString()} · {order.sellerOrders.length} seller{order.sellerOrders.length !== 1 ? 's' : ''}</p>
-                  <span className={`text-xs px-2 py-0.5 rounded-full inline-block mt-1 ${overallStatus === 'Completed' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                    {overallStatus}
-                  </span>
+                  <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                    <span className={`text-xs px-2 py-0.5 rounded-full inline-block ${orderToneClass[overall.tone]}`}>
+                      {overall.label}
+                    </span>
+                    {overall.disputeOpen && (
+                      <span className="text-xs px-2 py-0.5 rounded-full inline-block bg-red-50 text-red-600 border border-red-100">Dispute open</span>
+                    )}
+                  </div>
                   <p className="text-sm font-bold text-slate-800 mt-1">${Number(order.totalAmount).toFixed(2)}</p>
                 </div>
               )
@@ -129,12 +135,22 @@ export default function OrdersPage() {
             <div className="flex-1 bg-white rounded-xl border border-slate-100 shadow-sm p-5">
               <div className="flex justify-between items-start mb-4">
                 <div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 flex-wrap">
                     <h2 className="font-bold text-slate-800">Order #{displayOrder.id.slice(-3)}</h2>
                     <span className="text-xs text-slate-400">Placed {new Date(displayOrder.createdAt).toLocaleDateString()}</span>
-                    <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">
-                      {displayOrder.sellerOrders.every(so => so.deliveryStatus === 'DELIVERED') ? 'Completed' : 'In progress'}
-                    </span>
+                    {(() => {
+                      const overall = getOrderOverallStatus(displayOrder.sellerOrders)
+                      return (
+                        <>
+                          <span className={`text-xs px-2 py-0.5 rounded-full ${orderToneClass[overall.tone]}`}>
+                            {overall.label}{overall.detail ? ` · ${overall.detail}` : ''}
+                          </span>
+                          {overall.disputeOpen && (
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-red-50 text-red-600 border border-red-100">Dispute open</span>
+                          )}
+                        </>
+                      )
+                    })()}
                   </div>
                 </div>
               </div>
@@ -143,7 +159,12 @@ export default function OrdersPage() {
                 {displayOrder.sellerOrders.map(so => (
                   <div key={so.id} className="border border-slate-100 rounded-xl p-4">
                     <div className="flex justify-between items-center mb-2">
-                      <span className="font-semibold text-slate-700 text-sm">{so.sellerProfile?.storeName}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-slate-700 text-sm">{so.sellerProfile?.storeName}</span>
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${deliveryStatusClass[so.deliveryStatus] || 'bg-slate-100 text-slate-600'}`}>
+                          {so.deliveryStatus}
+                        </span>
+                      </div>
                       <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${fundStyle[so.fundStatus]}`}>
                         Funds: {so.fundStatus}
                       </span>
