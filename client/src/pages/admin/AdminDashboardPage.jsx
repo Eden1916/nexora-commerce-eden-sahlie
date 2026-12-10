@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../../api/axios'
+import { useNotifications } from '../../context/NotificationContext'
 
 const fundBadge = {
   HOLD: 'bg-slate-100 text-slate-600',
@@ -15,6 +16,7 @@ export default function AdminDashboardPage() {
   const [tab, setTab] = useState('overview')
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState({ text: '', error: false })
+  const { refreshAdmin } = useNotifications()
 
   async function fetchAll() {
     const [dash, disp, sell, orders] = await Promise.all([
@@ -28,6 +30,7 @@ export default function AdminDashboardPage() {
     setSellers(sell.data.sellers)
     setAllOrders(orders.data.orders)
     setLoading(false)
+    refreshAdmin()
   }
 
   useEffect(() => { fetchAll() }, [])

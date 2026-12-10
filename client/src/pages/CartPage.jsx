@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../api/axios'
+import { useNotifications } from '../context/NotificationContext'
 
 export default function CartPage() {
   const [cart, setCart] = useState(null)
@@ -8,6 +9,7 @@ export default function CartPage() {
   const [shippingAddress, setShippingAddress] = useState({ fullName: '', street: '', city: '', postalCode: '' })
   const [phone, setPhone] = useState('')
   const [phoneError, setPhoneError] = useState('')
+  const { refreshCart } = useNotifications()
   const [checkoutLoading, setCheckoutLoading] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -24,11 +26,13 @@ export default function CartPage() {
   async function updateQuantity(itemId, quantity) {
     await api.patch(`/cart/items/${itemId}`, { quantity })
     fetchCart()
+    refreshCart()
   }
 
   async function removeItem(itemId) {
     await api.delete(`/cart/items/${itemId}`)
     fetchCart()
+    refreshCart()
   }
 
   async function handleCheckout(e) {
@@ -47,6 +51,7 @@ export default function CartPage() {
     try {
       const { data } = await api.post('/checkout', { shippingAddress: fullAddress })
       setResult(data)
+      refreshCart()
     } catch (err) {
       setError(err.response?.data?.message || 'Checkout failed')
     } finally {
