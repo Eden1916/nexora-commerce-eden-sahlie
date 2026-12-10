@@ -10,7 +10,7 @@ const options = {
         "REST API for Nexora Commerce — a multi-seller marketplace platform. " +
         "Intern: Eden Sahlie | NXT-2026-01140 | Nexora Tech Internship Program.",
     },
-    servers: [{ url: "http://localhost:5000/api", description: "Local development" }],
+    servers: [{ url: "/api", description: "API (relative — works for both local and Docker/nginx)" }],
     components: {
       securitySchemes: {
         bearerAuth: {

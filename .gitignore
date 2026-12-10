@@ -1,3 +1,12 @@
 node_modules/
 .vscode/
 .env
+generated/
+dist/
+logs/
+*.log
+.agents/
+.claude/
+.windsurf/
+.DS_Store
+Thumbs.db
