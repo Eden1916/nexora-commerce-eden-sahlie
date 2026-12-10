@@ -136,6 +136,27 @@ router.patch("/:id/approve", authenticate, requireRole("ADMIN"), async (req, res
   return review(req, res);
 });
 
+/**
+ * @swagger
+ * /seller/{id}/reject:
+ *   patch:
+ *     summary: Reject a seller application (Admin only)
+ *     tags: [Admin]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     responses:
+ *       200:
+ *         description: Seller rejected
+ *       404:
+ *         description: Seller profile not found
+ */
 router.patch("/:id/reject", authenticate, requireRole("ADMIN"), async (req, res) => {
   req.body = { ...req.body, decision: "REJECTED" };
   return review(req, res);

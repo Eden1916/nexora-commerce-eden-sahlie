@@ -1,4 +1,4 @@
-const router = require("express").Router();
+﻿const router = require("express").Router();
 const authenticate = require("../middleware/auth.middleware");
 const requireRole = require("../middleware/role.middleware");
 const {
@@ -97,6 +97,21 @@ const {
  *         description: Product created
  *       403:
  *         description: Seller not approved
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 status:
+ *                   type: string
+ *                   example: error
+ *                 message:
+ *                   type: string
+ *                   example: Seller account is not approved yet
+ *                 approvalStatus:
+ *                   type: string
+ *                   enum: [PENDING, REJECTED]
+ *                   example: PENDING
  */
 router.get("/", getProducts);
 router.post("/", authenticate, requireRole("SELLER"), validateProductCreate, createProduct);
@@ -129,7 +144,7 @@ router.post("/", authenticate, requireRole("SELLER"), validateProductCreate, cre
  *       404:
  *         description: Product not found
  *   patch:
- *     summary: Update a product (seller — own products only)
+ *     summary: Update a product (seller - own products only)
  *     tags: [Products]
  *     security:
  *       - bearerAuth: []
@@ -159,9 +174,23 @@ router.post("/", authenticate, requireRole("SELLER"), validateProductCreate, cre
  *       200:
  *         description: Product updated
  *       403:
- *         description: Not your product
+ *         description: Seller not approved or not your product
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 status:
+ *                   type: string
+ *                   example: error
+ *                 message:
+ *                   type: string
+ *                   example: Seller account is not approved yet
+ *                 approvalStatus:
+ *                   type: string
+ *                   enum: [PENDING, REJECTED]
  *   delete:
- *     summary: Delete a product (seller — own products only)
+ *     summary: Delete a product (seller - own products only)
  *     tags: [Products]
  *     security:
  *       - bearerAuth: []
@@ -176,7 +205,21 @@ router.post("/", authenticate, requireRole("SELLER"), validateProductCreate, cre
  *       200:
  *         description: Product deleted
  *       403:
- *         description: Not your product
+ *         description: Seller not approved or not your product
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 status:
+ *                   type: string
+ *                   example: error
+ *                 message:
+ *                   type: string
+ *                   example: Seller account is not approved yet
+ *                 approvalStatus:
+ *                   type: string
+ *                   enum: [PENDING, REJECTED]
  */
 router.get("/:id", getProductById);
 router.patch("/:id", authenticate, requireRole("SELLER"), validateProductUpdate, updateProduct);
