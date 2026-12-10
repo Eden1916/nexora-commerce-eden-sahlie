@@ -1,11 +1,14 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { useNotifications, badgeLabel } from '../context/NotificationContext'
 
 export default function Navbar() {
   const { user, logout } = useAuth()
+  const { cartCount, sellerProcessing, adminDisputes, ordersUnseen, clearAll } = useNotifications()
   const navigate = useNavigate()
 
   function handleLogout() {
+    clearAll()
     logout()
     navigate('/login')
   }
@@ -34,9 +37,21 @@ export default function Navbar() {
 
         {user?.role === 'CUSTOMER' && (
           <>
-            <Link to="/orders" className="text-slate-600 hover:text-slate-800">My Orders</Link>
+            <Link to="/orders" className="flex items-center gap-1 text-slate-600 hover:text-slate-800">
+              My Orders
+              {ordersUnseen > 0 && (
+                <span className="bg-blue-500 text-white text-[10px] font-semibold leading-none min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">
+                  {badgeLabel(ordersUnseen)}
+                </span>
+              )}
+            </Link>
             <Link to="/cart" className="flex items-center gap-1 text-slate-600 hover:text-slate-800">
               <span>🛒</span> Cart
+              {cartCount > 0 && (
+                <span className="bg-emerald-600 text-white text-[10px] font-semibold leading-none min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">
+                  {badgeLabel(cartCount)}
+                </span>
+              )}
             </Link>
           </>
         )}
@@ -44,13 +59,30 @@ export default function Navbar() {
         {user?.role === 'SELLER' && (
           <>
             <Link to="/seller/products" className="text-slate-600 hover:text-slate-800">My Products</Link>
-            <Link to="/seller/orders" className="text-slate-600 hover:text-slate-800">Orders</Link>
+            <Link to="/seller/orders" className="flex items-center gap-1 text-slate-600 hover:text-slate-800">
+              Orders
+              {sellerProcessing > 0 && (
+                <span className="bg-amber-500 text-white text-[10px] font-semibold leading-none min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">
+                  {badgeLabel(sellerProcessing)}
+                </span>
+              )}
+            </Link>
             <Link to="/seller/profile" className="text-slate-600 hover:text-slate-800">Store Profile</Link>
           </>
         )}
 
         {user?.role === 'ADMIN' && (
-          <Link to="/admin" className="text-slate-600 hover:text-slate-800">Dashboard</Link>
+          <>
+            <Link to="/admin" className="text-slate-600 hover:text-slate-800">Dashboard</Link>
+            <Link to="/admin" className="flex items-center gap-1 text-slate-600 hover:text-slate-800">
+              Disputes
+              {adminDisputes > 0 && (
+                <span className="bg-red-500 text-white text-[10px] font-semibold leading-none min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">
+                  {badgeLabel(adminDisputes)}
+                </span>
+              )}
+            </Link>
+          </>
         )}
 
         {!user ? (

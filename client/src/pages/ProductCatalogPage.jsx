@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../api/axios'
 import { useAuth } from '../context/AuthContext'
+import { useNotifications } from '../context/NotificationContext'
 
 const PAGE_SIZE = 6
 
@@ -25,6 +26,14 @@ export default function ProductCatalogPage() {
   const [loading, setLoading] = useState(true)
   const [addingId, setAddingId] = useState(null)
   const [flashMsg, setFlashMsg] = useState('')
+  const [flashError, setFlashError] = useState(false)
+  const { refreshCart } = useNotifications()
+
+  function showFlash(text, error = false) {
+    setFlashMsg(text)
+    setFlashError(error)
+    setTimeout(() => { setFlashMsg(''); setFlashError(false) }, 2000)
+  }
 
   // Reset to page 1 when filters change
   useEffect(() => { setPage(1) }, [search, selectedCategory])
@@ -73,11 +82,10 @@ export default function ProductCatalogPage() {
     setAddingId(productId)
     try {
       await api.post('/cart/items', { productId, quantity: 1 })
-      setFlashMsg('Added to cart!')
-      setTimeout(() => setFlashMsg(''), 2000)
+      await refreshCart()
+      showFlash('Added to cart!')
     } catch (err) {
-      setFlashMsg(err.response?.data?.message || 'Failed')
-      setTimeout(() => setFlashMsg(''), 2000)
+      showFlash(err.response?.data?.message || 'Failed to add to cart', true)
     } finally {
       setAddingId(null)
     }
@@ -182,7 +190,7 @@ export default function ProductCatalogPage() {
         </div>
 
         {flashMsg && (
-          <div className="bg-emerald-50 text-emerald-700 text-sm px-4 py-2 rounded-lg mb-4">{flashMsg}</div>
+          <div className={`text-sm px-4 py-2 rounded-lg mb-4 ${flashError ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>{flashMsg}</div>
         )}
 
         {/* Grid */}
@@ -206,15 +214,21 @@ export default function ProductCatalogPage() {
                     </div>
                   )}
                   <div className="p-3">
-                    <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">{p.category?.name}</p>
+                    <div className="flex items-center gap-2 mb-1">
+                      <p className="text-xs text-slate-400 uppercase tracking-wide">{p.category?.name}</p>
+                      {p.stock === 0 && (
+                        <span className="text-[10px] font-semibold bg-red-50 text-red-600 border border-red-100 px-1.5 py-0.5 rounded-full">Out of stock</span>
+                      )}
+                    </div>
                     <p className="font-semibold text-slate-800 text-sm mb-0.5">{p.name}</p>
                     <p className="text-xs text-slate-400 mb-2">Sold by {p.sellerProfile?.storeName}</p>
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-800">${Number(p.price).toFixed(2)}</span>
                       {user?.role === 'CUSTOMER' && (
-                        <button onClick={e => addToCart(e, p.id)} disabled={addingId === p.id}
-                          className="text-xs bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-200 font-medium transition disabled:opacity-50">
-                          {addingId === p.id ? '...' : '+ Add to Cart'}
+                        <button onClick={e => addToCart(e, p.id)}
+                          disabled={addingId === p.id || p.stock === 0}
+                          className="text-xs bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-200 font-medium transition disabled:opacity-50 disabled:cursor-not-allowed">
+                          {p.stock === 0 ? 'Out of stock' : addingId === p.id ? '...' : '+ Add to Cart'}
                         </button>
                       )}
                     </div>

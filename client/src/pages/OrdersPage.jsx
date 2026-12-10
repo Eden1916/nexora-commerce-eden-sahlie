@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../api/axios'
+import { useNotifications } from '../context/NotificationContext'
 
 const statusStep = { PROCESSING: 0, SHIPPED: 1, DELIVERED: 2 }
 const fundStyle = {
@@ -36,11 +37,14 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState({ text: '', error: false })
   const [disputeReason, setDisputeReason] = useState({})
+  const { markOrdersSeen } = useNotifications()
 
   async function fetchOrders() {
     const r = await api.get('/orders/my')
     setOrders(r.data.orders)
     setLoading(false)
+    // Opening the Orders page marks all current statuses as seen
+    markOrdersSeen(r.data.orders)
     if (r.data.orders.length > 0 && !selectedOrder) {
       setSelectedOrder(r.data.orders[0])
     }

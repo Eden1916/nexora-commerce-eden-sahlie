@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import api from '../api/axios'
 import { useAuth } from '../context/AuthContext'
+import { useNotifications } from '../context/NotificationContext'
 
 export default function ProductDetailPage() {
   const { id } = useParams()
   const { user } = useAuth()
+  const { refreshCart } = useNotifications()
   const navigate = useNavigate()
   const [product, setProduct] = useState(null)
   const [quantity, setQuantity] = useState(1)
@@ -23,6 +25,7 @@ export default function ProductDetailPage() {
     if (!user) return navigate('/login')
     try {
       await api.post('/cart/items', { productId: id, quantity })
+      refreshCart()
       setIsError(false)
       setMessage('Added to cart!')
       setTimeout(() => setMessage(''), 2500)
@@ -64,11 +67,15 @@ export default function ProductDetailPage() {
             </div>
             <div className="text-right">
               <p className="text-xs text-slate-400">In stock</p>
-              <p className="text-lg font-semibold text-slate-700">{product.stock} units</p>
+              {product.stock === 0 ? (
+                <span className="inline-block mt-1 text-[11px] font-semibold bg-red-50 text-red-600 border border-red-100 px-2 py-0.5 rounded-full">Out of stock</span>
+              ) : (
+                <p className="text-lg font-semibold text-slate-700">{product.stock} units</p>
+              )}
             </div>
           </div>
 
-          {user?.role === 'CUSTOMER' && product.stock > 0 && (
+          {user?.role === 'CUSTOMER' && (
             <div className="flex items-center gap-3">
               <div>
                 <label className="block text-xs text-slate-500 mb-1">Qty</label>
@@ -77,15 +84,16 @@ export default function ProductDetailPage() {
                   min={1}
                   max={product.stock}
                   value={quantity}
-                  onChange={e => setQuantity(Number(e.target.value))}
-                  className="w-20 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                  onChange={e => setQuantity(Math.max(1, Math.min(product.stock, Number(e.target.value) || 1)))}
+                  disabled={product.stock === 0}
+                  className="w-20 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400 disabled:opacity-50"
                 />
               </div>
               <button
                 onClick={addToCart}
-                className="flex-1 bg-emerald-600 text-white py-2.5 rounded-lg font-medium hover:bg-emerald-700 transition mt-4"
-              >
-                Add to Cart
+                disabled={product.stock === 0}
+                className="flex-1 bg-emerald-600 text-white py-2.5 rounded-lg font-medium hover:bg-emerald-700 transition mt-4 disabled:opacity-50 disabled:cursor-not-allowed">
+                {product.stock === 0 ? 'Out of stock' : 'Add to Cart'}
               </button>
             </div>
           )}

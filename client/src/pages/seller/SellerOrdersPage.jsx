@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import api from '../../api/axios'
+import { useNotifications } from '../../context/NotificationContext'
 
 const fundStyle = {
   HELD: 'bg-slate-100 text-slate-600',
@@ -12,11 +13,13 @@ export default function SellerOrdersPage() {
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState({ text: '', error: false })
   const [pendingStatus, setPendingStatus] = useState({})
+  const { refreshSeller } = useNotifications()
 
   async function fetchOrders() {
     const r = await api.get('/orders/seller')
     setSellerOrders(r.data.sellerOrders)
     setLoading(false)
+    refreshSeller()
   }
 
   useEffect(() => { fetchOrders() }, [])
