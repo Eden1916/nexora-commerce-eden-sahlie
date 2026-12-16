@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../../api/axios'
 import { useNotifications } from '../../context/NotificationContext'
+import { parseShippingAddress } from '../../utils/parseAddress'
 
 const fundStyle = {
   HELD: 'bg-slate-100 text-slate-600',
@@ -92,6 +93,7 @@ export default function SellerOrdersPage() {
               <tr>
                 <th className="px-4 py-3 text-left">Order</th>
                 <th className="px-4 py-3 text-left">Customer</th>
+                <th className="px-4 py-3 text-left">Ship to</th>
                 <th className="px-4 py-3 text-left">Items</th>
                 <th className="px-4 py-3 text-left">Delivery status</th>
                 <th className="px-4 py-3 text-left">Fund status</th>
@@ -101,7 +103,7 @@ export default function SellerOrdersPage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {sellerOrders.length === 0 && (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">No orders yet.</td></tr>
+                <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-400">No orders yet.</td></tr>
               )}
               {sellerOrders.map(so => {
                 const allowedNext = so.deliveryStatus === 'PROCESSING' ? ['PROCESSING', 'SHIPPED']
@@ -113,8 +115,25 @@ export default function SellerOrdersPage() {
                       <p className="font-medium text-slate-800">#{so.order.id.slice(-3)}</p>
                       <p className="text-xs text-slate-400">{new Date(so.order.createdAt).toLocaleDateString()}</p>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{so.order.customer.name}</td>
-                    <td className="px-4 py-3 text-slate-500">{so.orderItems.length} item{so.orderItems.length !== 1 ? 's' : ''}</td>
+                    <td className="px-4 py-3 text-slate-600">{so.order.customer.name}
+                      <p className="text-xs text-slate-400">{so.order.customer.email}</p>
+                    </td>
+                    <td className="px-4 py-3">
+                      {(() => {
+                        const { name, address, phone } = parseShippingAddress(so.order.shippingAddress)
+                        return (
+                          <div className="text-xs text-slate-600 space-y-0.5">
+                            {name    && <p className="font-medium">{name}</p>}
+                            {address && <p className="text-slate-400">{address}</p>}
+                            {phone   && <p className="text-slate-400">📞 {phone}</p>}
+                          </div>
+                        )
+                      })()}
+                    </td>
+                    <td className="px-4 py-3 text-slate-500">
+                      {so.orderItems.reduce((sum, i) => sum + i.quantity, 0)} unit{so.orderItems.reduce((sum, i) => sum + i.quantity, 0) !== 1 ? 's' : ''}
+                      <p className="text-xs text-slate-400">{so.orderItems.length} product{so.orderItems.length !== 1 ? 's' : ''}</p>
+                    </td>
                     <td className="px-4 py-3">
                       <select
                         value={pendingStatus[so.id] || so.deliveryStatus}

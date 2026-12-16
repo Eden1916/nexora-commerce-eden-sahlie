@@ -1,16 +1,24 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useNotifications, badgeLabel } from '../context/NotificationContext'
+import { useState } from 'react'
 
 export default function Navbar() {
   const { user, logout } = useAuth()
   const { cartCount, sellerProcessing, adminDisputes, ordersUnseen, clearAll } = useNotifications()
   const navigate = useNavigate()
+  const [searchQuery, setSearchQuery] = useState('')
 
   function handleLogout() {
     clearAll()
     logout()
     navigate('/login')
+  }
+
+  function handleSearch(e) {
+    e.preventDefault()
+    const q = searchQuery.trim()
+    navigate(q ? `/products?search=${encodeURIComponent(q)}` : '/products')
   }
 
   return (
@@ -23,12 +31,18 @@ export default function Navbar() {
 
       {/* Search bar — center */}
       <div className="flex-1 max-w-xl">
-        <div className="relative">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
-          <input type="text" placeholder="Search products..."
-            className="w-full border border-slate-200 rounded-lg pl-9 pr-10 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300 bg-slate-50" />
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 text-xs">⌘/</span>
-        </div>
+        <form onSubmit={handleSearch}>
+          <div className="relative">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
+            <input
+              type="text"
+              placeholder="Search products..."
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="w-full border border-slate-200 rounded-lg pl-9 pr-10 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300 bg-slate-50" />
+            <button type="submit" className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 text-xs hover:text-slate-500">⌘/</button>
+          </div>
+        </form>
       </div>
 
       {/* Right nav */}
@@ -74,7 +88,7 @@ export default function Navbar() {
         {user?.role === 'ADMIN' && (
           <>
             <Link to="/admin" className="text-slate-600 hover:text-slate-800">Dashboard</Link>
-            <Link to="/admin" className="flex items-center gap-1 text-slate-600 hover:text-slate-800">
+            <Link to="/admin#disputes" className="flex items-center gap-1 text-slate-600 hover:text-slate-800">
               Disputes
               {adminDisputes > 0 && (
                 <span className="bg-red-500 text-white text-[10px] font-semibold leading-none min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">

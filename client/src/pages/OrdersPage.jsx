@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import api from '../api/axios'
 import { useNotifications } from '../context/NotificationContext'
 import { getOrderOverallStatus, orderToneClass, deliveryStatusClass } from '../utils/orderStatus'
+import { parseShippingAddress } from '../utils/parseAddress'
 
 const statusStep = { PROCESSING: 0, SHIPPED: 1, DELIVERED: 2 }
 const fundStyle = {
@@ -152,6 +153,16 @@ export default function OrdersPage() {
                       )
                     })()}
                   </div>
+                  {(() => {
+                    const { name, address, phone } = parseShippingAddress(displayOrder.shippingAddress)
+                    return (
+                      <div className="mt-2 text-xs text-slate-500 space-y-0.5">
+                        {name    && <p><span className="font-medium text-slate-600">Name:</span> {name}</p>}
+                        {address && <p><span className="font-medium text-slate-600">Address:</span> {address}</p>}
+                        {phone   && <p><span className="font-medium text-slate-600">Phone:</span> {phone}</p>}
+                      </div>
+                    )
+                  })()}
                 </div>
               </div>
 

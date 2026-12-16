@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import api from '../api/axios'
 import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationContext'
@@ -9,12 +9,13 @@ const PAGE_SIZE = 6
 export default function ProductCatalogPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
 
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [pagination, setPagination] = useState({ total: 0, page: 1, totalPages: 1 })
 
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => searchParams.get('search') || '')
   const [selectedCategory, setSelectedCategory] = useState('')
   const [priceMin, setPriceMin] = useState(0)
   const [priceMax, setPriceMax] = useState(9999)
@@ -34,6 +35,12 @@ export default function ProductCatalogPage() {
     setFlashError(error)
     setTimeout(() => { setFlashMsg(''); setFlashError(false) }, 2000)
   }
+
+  // Sync search state when navbar navigates to /products?search=...
+  useEffect(() => {
+    const q = searchParams.get('search') || ''
+    setSearch(q)
+  }, [searchParams])
 
   // Reset to page 1 when filters change
   useEffect(() => { setPage(1) }, [search, selectedCategory])

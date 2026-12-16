@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import api from '../../api/axios'
+import { useLocation } from 'react-router-dom'
 import { useNotifications } from '../../context/NotificationContext'
 import { getOrderOverallStatus, orderToneClass } from '../../utils/orderStatus'
+import { parseShippingAddress } from '../../utils/parseAddress'
 
 const fundBadge = {
   HOLD: 'bg-slate-100 text-slate-600',
@@ -17,7 +19,16 @@ export default function AdminDashboardPage() {
   const [tab, setTab] = useState('overview')
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState({ text: '', error: false })
+  const [orderStatusFilter, setOrderStatusFilter] = useState('')
   const { refreshAdmin } = useNotifications()
+  const location = useLocation()
+
+  // Open the correct tab when navigating via hash (e.g. /admin#disputes)
+  useEffect(() => {
+    const hash = location.hash.replace('#', '')
+    const valid = ['overview', 'sellers', 'disputes', 'orders']
+    if (valid.includes(hash)) setTab(hash)
+  }, [location.hash])
 
   async function fetchAll() {
     const [dash, disp, sell, orders] = await Promise.all([
@@ -84,6 +95,11 @@ export default function AdminDashboardPage() {
   const released = fundLedger.filter(t => t.transactionType === 'RELEASE').reduce((s, t) => s + Number(t.amount), 0)
   const refunded = fundLedger.filter(t => t.transactionType === 'REFUND').reduce((s, t) => s + Number(t.amount), 0)
   const totalRevenue = held
+
+  // Filter orders by delivery status (matches any seller order with that status)
+  const filteredOrders = orderStatusFilter
+    ? allOrders.filter(order => order.sellerOrders.some(so => so.deliveryStatus === orderStatusFilter))
+    : allOrders
 
   const navItems = [
     { key: 'overview', icon: '⊞', label: 'Overview' },
@@ -408,12 +424,27 @@ export default function AdminDashboardPage() {
         {/* Orders */}
         {tab === 'orders' && (
           <div>
-            <h1 className="text-xl font-bold text-slate-800 mb-5">All Orders</h1>
+            <div className="flex items-center justify-between mb-5">
+              <h1 className="text-xl font-bold text-slate-800">All Orders</h1>
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-slate-400">Filter by delivery status:</label>
+                <select
+                  value={orderStatusFilter}
+                  onChange={e => setOrderStatusFilter(e.target.value)}
+                  className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-300">
+                  <option value="">All statuses</option>
+                  <option value="PROCESSING">Processing</option>
+                  <option value="SHIPPED">Shipped</option>
+                  <option value="DELIVERED">Delivered</option>
+                  <option value="CANCELLED">Cancelled</option>
+                </select>
+              </div>
+            </div>
             <div className="space-y-4">
-              {allOrders.length === 0 && (
-                <div className="bg-white rounded-xl border border-slate-100 p-8 text-center text-slate-400">No orders yet.</div>
+              {filteredOrders.length === 0 && (
+                <div className="bg-white rounded-xl border border-slate-100 p-8 text-center text-slate-400">No orders match the selected filter.</div>
               )}
-              {allOrders.map(order => (
+              {filteredOrders.map(order => (
                 <div key={order.id} className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
                   {/* Order header */}
                   <div className="flex justify-between items-center px-4 py-3 bg-slate-50 border-b border-slate-100">
@@ -421,6 +452,16 @@ export default function AdminDashboardPage() {
                       <span className="font-semibold text-slate-800 text-sm">#{order.id.slice(-6)}</span>
                       <span className="text-xs text-slate-400">{order.customer.name} · {order.customer.email}</span>
                       <span className="text-xs text-slate-400">{new Date(order.createdAt).toLocaleDateString()}</span>
+                      {(() => {
+                        const { name, address, phone } = parseShippingAddress(order.shippingAddress)
+                        return (
+                          <span className="text-xs text-slate-500">
+                            {name && <span className="font-medium">{name}</span>}
+                            {address && <span> · {address}</span>}
+                            {phone && <span> · 📞 {phone}</span>}
+                          </span>
+                        )
+                      })()}
                       {(() => {
                         const overall = getOrderOverallStatus(order.sellerOrders)
                         return (

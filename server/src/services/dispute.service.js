@@ -104,9 +104,9 @@ async function adminRelease(adminId, sellerOrderId, reason) {
     );
   }
 
-  if (sellerOrder.issueReportedAt === null) {
+  if (sellerOrder.issueReportedAt === null && sellerOrder.deliveryStatus === "PROCESSING") {
     throw new AppError(
-      "No issue has been reported on this order. Use order cancellation for unshipped orders.",
+      "This order has not shipped and no issue was reported. Use order cancellation for unshipped orders.",
       400
     );
   }
@@ -136,9 +136,9 @@ async function adminRefund(adminId, sellerOrderId, reason) {
     );
   }
 
-  if (sellerOrder.issueReportedAt === null) {
+  if (sellerOrder.issueReportedAt === null && sellerOrder.deliveryStatus === "PROCESSING") {
     throw new AppError(
-      "No issue has been reported on this order. Use order cancellation for unshipped orders.",
+      "This order has not shipped and no issue was reported. Use order cancellation for unshipped orders.",
       400
     );
   }
