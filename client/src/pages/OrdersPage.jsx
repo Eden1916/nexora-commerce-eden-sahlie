@@ -211,9 +211,19 @@ export default function OrdersPage() {
 
                     {/* Actions */}
                     {so.issueReportedAt ? (
-                      <div className="mt-2 bg-amber-50 border border-amber-100 text-amber-700 text-xs px-3 py-2 rounded-lg">
-                        ⚠️ Issue reported — pending admin review
-                      </div>
+                      so.fundStatus === 'HELD' ? (
+                        <div className="mt-2 bg-amber-50 border border-amber-100 text-amber-700 text-xs px-3 py-2 rounded-lg">
+                          ⚠️ Issue reported — pending admin review
+                        </div>
+                      ) : so.fundStatus === 'RELEASED' ? (
+                        <div className="mt-2 bg-emerald-50 border border-emerald-100 text-emerald-700 text-xs px-3 py-2 rounded-lg">
+                          ✓ Issue resolved — funds were released to the seller
+                        </div>
+                      ) : so.fundStatus === 'REFUNDED' ? (
+                        <div className="mt-2 bg-purple-50 border border-purple-100 text-purple-700 text-xs px-3 py-2 rounded-lg">
+                          ✓ Issue resolved — you were refunded
+                        </div>
+                      ) : null
                     ) : (
                       <>
                         {['SHIPPED', 'DELIVERED'].includes(so.deliveryStatus) && so.fundStatus === 'HELD' && (

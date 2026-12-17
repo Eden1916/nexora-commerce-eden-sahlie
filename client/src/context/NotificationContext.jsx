@@ -52,7 +52,7 @@ export function NotificationProvider({ children }) {
     }
   }, [user])
 
-  // ADMIN — open disputes (server already filters issueReportedAt not null + fundStatus HELD)
+  // ADMIN — open disputes only (issueReportedAt not null + fundStatus HELD)
   const refreshAdmin = useCallback(async () => {
     if (!user || user.role !== 'ADMIN') {
       setAdminDisputes(0)

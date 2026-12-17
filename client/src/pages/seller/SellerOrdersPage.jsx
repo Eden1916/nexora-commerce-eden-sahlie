@@ -153,7 +153,20 @@ export default function SellerOrdersPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 font-semibold text-slate-800">${Number(so.subtotal).toFixed(2)}</td>
-                    <td className="px-4 py-3"></td>
+                    <td className="px-4 py-3">
+                      {so.issueReportedAt ? (
+                        so.fundStatus === 'HELD' ? (
+                          <div className="text-xs">
+                            <p className="text-amber-700 font-medium">⚠️ Issue reported — funds on hold</p>
+                            {so.issueReason && <p className="text-slate-400 mt-0.5">"{so.issueReason}"</p>}
+                          </div>
+                        ) : so.fundStatus === 'RELEASED' ? (
+                          <p className="text-xs text-emerald-700">✓ Issue resolved — funds released to you</p>
+                        ) : so.fundStatus === 'REFUNDED' ? (
+                          <p className="text-xs text-purple-700">✓ Issue resolved — the customer was refunded</p>
+                        ) : null
+                      ) : null}
+                    </td>
                   </tr>
                 )
               })}

@@ -11,36 +11,47 @@ const fundBadge = {
   REFUND: 'bg-purple-100 text-purple-700',
 }
 
+function daysSince(dateStr) {
+  if (!dateStr) return 0
+  return Math.floor((Date.now() - new Date(dateStr).getTime()) / (1000 * 60 * 60 * 24))
+}
+
 export default function AdminDashboardPage() {
   const [dashboard, setDashboard] = useState(null)
   const [disputes, setDisputes] = useState([])
   const [sellers, setSellers] = useState([])
   const [allOrders, setAllOrders] = useState([])
+  const [adminProducts, setAdminProducts] = useState([])
   const [tab, setTab] = useState('overview')
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState({ text: '', error: false })
   const [orderStatusFilter, setOrderStatusFilter] = useState('')
+  const [ledgerTypeFilter, setLedgerTypeFilter] = useState('')
+  const [productSearch, setProductSearch] = useState('')
+  const [productStatusFilter, setProductStatusFilter] = useState('')
   const { refreshAdmin } = useNotifications()
   const location = useLocation()
 
   // Open the correct tab when navigating via hash (e.g. /admin#disputes)
   useEffect(() => {
     const hash = location.hash.replace('#', '')
-    const valid = ['overview', 'sellers', 'disputes', 'orders']
+    const valid = ['overview', 'sellers', 'disputes', 'orders', 'review', 'products']
     if (valid.includes(hash)) setTab(hash)
   }, [location.hash])
 
   async function fetchAll() {
-    const [dash, disp, sell, orders] = await Promise.all([
+    const [dash, disp, sell, orders, prods] = await Promise.all([
       api.get('/admin/dashboard'),
       api.get('/admin/disputes'),
       api.get('/admin/sellers', { params: { status: 'PENDING' } }),
       api.get('/admin/orders'),
+      api.get('/admin/products'),
     ])
     setDashboard(dash.data.dashboard)
     setDisputes(disp.data.disputes)
     setSellers(sell.data.sellers)
     setAllOrders(orders.data.orders)
+    setAdminProducts(prods.data.products)
     setLoading(false)
     refreshAdmin()
   }
@@ -49,7 +60,7 @@ export default function AdminDashboardPage() {
 
   function notify(text, error = false) {
     setMessage({ text, error })
-    setTimeout(() => setMessage({ text: '', error: false }), 3000)
+    setTimeout(() => setMessage({ text: '', error: false }), 4000)
   }
 
   async function handleDispute(sellerOrderId, action) {
@@ -66,10 +77,22 @@ export default function AdminDashboardPage() {
 
   async function cancelOrder(sellerOrderId) {
     const reason = prompt('Reason for cancellation (optional):')
-    if (reason === null) return // user pressed Cancel on prompt
+    if (reason === null) return
     try {
       await api.post(`/admin/orders/${sellerOrderId}/cancel`, { reason })
       notify('Order cancelled — stock restored and funds refunded')
+      fetchAll()
+    } catch (err) {
+      notify(err.response?.data?.message || 'Failed', true)
+    }
+  }
+
+  async function releaseOrder(sellerOrderId) {
+    const reason = prompt('Reason for release:')
+    if (reason === null) return
+    try {
+      await api.post(`/admin/disputes/${sellerOrderId}/release`, { reason })
+      notify('Funds released to seller')
       fetchAll()
     } catch (err) {
       notify(err.response?.data?.message || 'Failed', true)
@@ -86,26 +109,53 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function setVisibility(productId, status) {
+    try {
+      await api.patch(`/admin/products/${productId}/visibility`, { status })
+      notify(`Product ${status === 'HIDDEN' ? 'hidden' : 'made visible'}`)
+      fetchAll()
+    } catch (err) {
+      notify(err.response?.data?.message || 'Failed', true)
+    }
+  }
+
   if (loading) return <p className="text-slate-400 py-16 text-center">Loading dashboard...</p>
 
-  const { counts, fundLedger } = dashboard
+  const { counts, fundLedger, fundTotals } = dashboard
 
-  // Compute fund totals
-  const held = fundLedger.filter(t => t.transactionType === 'HOLD').reduce((s, t) => s + Number(t.amount), 0)
-  const released = fundLedger.filter(t => t.transactionType === 'RELEASE').reduce((s, t) => s + Number(t.amount), 0)
-  const refunded = fundLedger.filter(t => t.transactionType === 'REFUND').reduce((s, t) => s + Number(t.amount), 0)
-  const totalRevenue = held
+  // Review-flag lists derived from all orders
+  const allSellerOrders = allOrders.flatMap(o =>
+    o.sellerOrders.map(so => ({ ...so, _parentOrder: o }))
+  )
+  const eligibleToCancel = allSellerOrders.filter(so => so.cancelEligible)
+  const eligibleToRelease = allSellerOrders.filter(so => so.releaseEligible)
+  const overdueShipments = allSellerOrders.filter(so => so.overdueShipment)
+  const reviewCount = eligibleToCancel.length + eligibleToRelease.length
 
-  // Filter orders by delivery status (matches any seller order with that status)
+  // Filtered ledger
+  const filteredLedger = ledgerTypeFilter
+    ? fundLedger.filter(t => t.transactionType === ledgerTypeFilter)
+    : fundLedger
+
+  // Filtered orders
   const filteredOrders = orderStatusFilter
     ? allOrders.filter(order => order.sellerOrders.some(so => so.deliveryStatus === orderStatusFilter))
     : allOrders
+
+  // Filtered products
+  const filteredProducts = adminProducts.filter(p => {
+    const matchSearch = !productSearch || p.name.toLowerCase().includes(productSearch.toLowerCase())
+    const matchStatus = !productStatusFilter || p.status === productStatusFilter
+    return matchSearch && matchStatus
+  })
 
   const navItems = [
     { key: 'overview', icon: '⊞', label: 'Overview' },
     { key: 'sellers', icon: '👤', label: 'Sellers' },
     { key: 'disputes', icon: 'ⓘ', label: 'Disputes' },
+    { key: 'review', icon: '⚑', label: 'Needs review' },
     { key: 'orders', icon: '🏠', label: 'Orders' },
+    { key: 'products', icon: '📦', label: 'Products' },
   ]
 
   return (
@@ -133,6 +183,9 @@ export default function AdminDashboardPage() {
                 {item.key === 'sellers' && sellers.length > 0 && (
                   <span className="ml-auto bg-amber-500 text-white text-xs px-1.5 py-0.5 rounded-full">{sellers.length}</span>
                 )}
+                {item.key === 'review' && reviewCount > 0 && (
+                  <span className="ml-auto bg-orange-500 text-white text-xs px-1.5 py-0.5 rounded-full">{reviewCount}</span>
+                )}
               </button>
             ))}
           </nav>
@@ -147,14 +200,14 @@ export default function AdminDashboardPage() {
       </aside>
 
       {/* Main */}
-      <div className="flex-1">
+      <div className="flex-1 min-w-0">
         {message.text && (
           <div className={`text-sm px-4 py-3 rounded-lg mb-4 ${message.error ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>
             {message.text}
           </div>
         )}
 
-        {/* Overview */}
+        {/* ── Overview ── */}
         {tab === 'overview' && (
           <div>
             <div className="flex justify-between items-start mb-5">
@@ -164,11 +217,11 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            {/* 4 stat cards */}
+            {/* Count cards */}
             <div className="grid grid-cols-4 gap-4 mb-5">
               {[
                 { label: 'Users', value: counts.users, icon: '👤' },
-                { label: 'Sellers', value: counts.approvedSellers, icon: '👤' },
+                { label: 'Approved sellers', value: counts.approvedSellers, icon: '🏪' },
                 { label: 'Products', value: counts.products, icon: '⊞' },
                 { label: 'Orders', value: counts.orders, icon: '🏠' },
               ].map(stat => (
@@ -178,51 +231,37 @@ export default function AdminDashboardPage() {
                     <span className="text-slate-300">{stat.icon}</span>
                   </div>
                   <p className="text-3xl font-bold text-slate-800 mt-1">{stat.value}</p>
-                  <p className="text-xs text-slate-400">Total {stat.label.toLowerCase()}</p>
                 </div>
               ))}
             </div>
 
-            {/* Revenue + Funds overview */}
-            <div className="grid grid-cols-2 gap-4 mb-5">
-              <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4">
-                <p className="text-sm font-semibold text-slate-700 mb-2">Total revenue</p>
-                <p className="text-3xl font-bold text-slate-800">${totalRevenue.toFixed(2)}</p>
-                <p className="text-xs text-slate-400 mt-1">Across all marketplace orders</p>
-                <div className="mt-3 flex gap-1">
-                  {[...Array(10)].map((_, i) => (
-                    <div key={i} className={`flex-1 rounded h-6 ${i < 7 ? 'bg-slate-700' : 'bg-slate-800'}`} style={{ height: `${20 + i * 4}px` }} />
-                  ))}
+            {/* Fund cards */}
+            <div className="grid grid-cols-3 gap-4 mb-5">
+              {[
+                { label: 'Held (net)', value: fundTotals?.held ?? 0, dot: 'bg-slate-500' },
+                { label: 'Released', value: fundTotals?.released ?? 0, dot: 'bg-emerald-500' },
+                { label: 'Refunded', value: fundTotals?.refunded ?? 0, dot: 'bg-purple-500' },
+              ].map(f => (
+                <div key={f.label} className="bg-white rounded-xl border border-slate-100 shadow-sm p-4">
+                  <p className="text-xs text-slate-400 flex items-center gap-1 mb-1">
+                    <span className={`w-2 h-2 rounded-full inline-block ${f.dot}`}></span> {f.label}
+                  </p>
+                  <p className="text-2xl font-bold text-slate-800">${Number(f.value).toFixed(2)}</p>
                 </div>
-              </div>
-              <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4">
-                <p className="text-sm font-semibold text-slate-700 mb-3">Funds overview</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <p className="text-xs text-slate-400 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-slate-500 inline-block"></span> Held</p>
-                    <p className="text-xl font-bold text-slate-800">${(held - released - refunded).toFixed(2)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-400 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> Released</p>
-                    <p className="text-xl font-bold text-slate-800">${released.toFixed(2)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-400 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-purple-500 inline-block"></span> Refunded</p>
-                    <p className="text-xl font-bold text-slate-800">${refunded.toFixed(2)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-slate-400 flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-400 inline-block"></span> Disputed</p>
-                    <p className="text-xl font-bold text-slate-800">{disputes.length}</p>
-                  </div>
-                </div>
-                <p className="text-xs text-slate-400 mt-2">Simulated escrow balances across all sellers</p>
-              </div>
+              ))}
             </div>
 
-            {/* Fund Ledger table */}
+            {/* Fund Ledger with type filter */}
             <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-100">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-slate-700">Fund Ledger</h2>
+                <select value={ledgerTypeFilter} onChange={e => setLedgerTypeFilter(e.target.value)}
+                  className="border border-slate-200 rounded-lg px-3 py-1 text-xs bg-white focus:outline-none">
+                  <option value="">All types</option>
+                  <option value="HOLD">HOLD</option>
+                  <option value="RELEASE">RELEASE</option>
+                  <option value="REFUND">REFUND</option>
+                </select>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -232,15 +271,15 @@ export default function AdminDashboardPage() {
                       <th className="px-4 py-3 text-left">Amount</th>
                       <th className="px-4 py-3 text-left">Store</th>
                       <th className="px-4 py-3 text-left">By</th>
-                      <th className="px-4 py-3 text-left">Reason</th>
+                      <th className="px-4 py-3 text-left">Note</th>
                       <th className="px-4 py-3 text-left">Date</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {fundLedger.length === 0 && (
-                      <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">No transactions yet.</td></tr>
+                    {filteredLedger.length === 0 && (
+                      <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">No transactions.</td></tr>
                     )}
-                    {fundLedger.map(tx => (
+                    {filteredLedger.map(tx => (
                       <tr key={tx.id} className="hover:bg-slate-50">
                         <td className="px-4 py-3">
                           <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${fundBadge[tx.transactionType]}`}>
@@ -261,7 +300,7 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* Sellers — Approval table (Figure 10) */}
+        {/* ── Sellers ── */}
         {tab === 'sellers' && (
           <div>
             <div className="flex justify-between items-center mb-5">
@@ -316,27 +355,10 @@ export default function AdminDashboardPage() {
                 </tbody>
               </table>
             </div>
-
-            <p className="text-xs text-slate-400 mb-5">Showing {sellers.length} seller application{sellers.length !== 1 ? 's' : ''}</p>
-
-            <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
-              <p className="text-xs text-slate-400 flex items-center gap-1 mb-3">
-                <span>ⓘ</span> Seller accounts need admin approval before they can list products and accept orders.
-              </p>
-              <div className="text-center py-4">
-                <p className="font-semibold text-slate-700">A considered marketplace.</p>
-                <p className="text-sm text-slate-400 mt-1">Review each application to keep Nexora Commerce a trusted place to buy and sell.</p>
-                <div className="flex justify-center gap-6 mt-3 text-xs text-slate-500">
-                  <span>✓ Verify store information</span>
-                  <span>✓ Review owner details</span>
-                  <span>✓ Approve or reject the application</span>
-                </div>
-              </div>
-            </div>
           </div>
         )}
 
-        {/* Disputes (Figure 11) */}
+        {/* ── Disputes ── */}
         {tab === 'disputes' && (
           <div>
             <div className="flex justify-between items-center mb-5">
@@ -393,44 +415,157 @@ export default function AdminDashboardPage() {
                 </tbody>
               </table>
             </div>
-
-            {disputes.length > 0 && (
-              <>
-                <p className="text-xs text-slate-400 mb-4">Showing {disputes.length} dispute{disputes.length !== 1 ? 's' : ''} · Funds remain held until a decision is made.</p>
-                <p className="text-xs text-slate-400 flex items-center gap-1 mb-4">
-                  <span>ⓘ</span> A confirmation dialog appears before applying the decision.
-                </p>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 flex items-start gap-3">
-                    <span className="text-slate-400 text-lg">🏠</span>
-                    <div>
-                      <p className="text-sm font-semibold text-slate-700">Release to seller</p>
-                      <p className="text-xs text-slate-400">Confirm the order was fulfilled and release the held funds to the seller.</p>
-                    </div>
-                  </div>
-                  <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 flex items-start gap-3">
-                    <span className="text-slate-400 text-lg">👤</span>
-                    <div>
-                      <p className="text-sm font-semibold text-slate-700">Refund customer</p>
-                      <p className="text-xs text-slate-400">Resolve the issue in the customer's favor and return the held funds.</p>
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
           </div>
         )}
 
-        {/* Orders */}
+        {/* ── Needs review ── */}
+        {tab === 'review' && (
+          <div>
+            <div className="mb-5">
+              <h1 className="text-xl font-bold text-slate-800">Needs review</h1>
+              <p className="text-sm text-slate-400">Seller orders that have crossed an eligibility threshold and require a decision.</p>
+            </div>
+
+            {/* Eligible to cancel */}
+            <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden mb-4">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-700">Eligible to cancel</h2>
+                  <p className="text-xs text-slate-400">PROCESSING orders that have been waiting long enough.</p>
+                </div>
+                {eligibleToCancel.length > 0 && (
+                  <span className="text-xs bg-red-100 text-red-700 px-2.5 py-1 rounded-full font-medium">{eligibleToCancel.length}</span>
+                )}
+              </div>
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+                  <tr>
+                    <th className="px-4 py-2 text-left">Order</th>
+                    <th className="px-4 py-2 text-left">Store</th>
+                    <th className="px-4 py-2 text-left">Customer</th>
+                    <th className="px-4 py-2 text-left">Days waiting</th>
+                    <th className="px-4 py-2 text-left">Subtotal</th>
+                    <th className="px-4 py-2 text-left">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-50">
+                  {eligibleToCancel.length === 0 && (
+                    <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">None right now.</td></tr>
+                  )}
+                  {eligibleToCancel.map(so => (
+                    <tr key={so.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-2 font-medium text-slate-800">#{so._parentOrder.id.slice(-3)}</td>
+                      <td className="px-4 py-2 text-slate-700">{so.sellerProfile?.storeName}</td>
+                      <td className="px-4 py-2 text-slate-500">{so._parentOrder.customer?.name}</td>
+                      <td className="px-4 py-2 text-slate-500">{daysSince(so._parentOrder.createdAt)} days</td>
+                      <td className="px-4 py-2 text-slate-700">${Number(so.subtotal).toFixed(2)}</td>
+                      <td className="px-4 py-2">
+                        <button onClick={() => cancelOrder(so.id)}
+                          className="text-xs border border-red-200 text-red-500 px-3 py-1.5 rounded-lg hover:bg-red-50 font-medium">
+                          Cancel
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Eligible to release */}
+            <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden mb-4">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-700">Eligible to release</h2>
+                  <p className="text-xs text-slate-400">DELIVERED orders with no dispute, past the release window.</p>
+                </div>
+                {eligibleToRelease.length > 0 && (
+                  <span className="text-xs bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-full font-medium">{eligibleToRelease.length}</span>
+                )}
+              </div>
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+                  <tr>
+                    <th className="px-4 py-2 text-left">Order</th>
+                    <th className="px-4 py-2 text-left">Store</th>
+                    <th className="px-4 py-2 text-left">Customer</th>
+                    <th className="px-4 py-2 text-left">Days since delivery</th>
+                    <th className="px-4 py-2 text-left">Subtotal</th>
+                    <th className="px-4 py-2 text-left">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-50">
+                  {eligibleToRelease.length === 0 && (
+                    <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">None right now.</td></tr>
+                  )}
+                  {eligibleToRelease.map(so => (
+                    <tr key={so.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-2 font-medium text-slate-800">#{so._parentOrder.id.slice(-3)}</td>
+                      <td className="px-4 py-2 text-slate-700">{so.sellerProfile?.storeName}</td>
+                      <td className="px-4 py-2 text-slate-500">{so._parentOrder.customer?.name}</td>
+                      <td className="px-4 py-2 text-slate-500">{daysSince(so.deliveredAt)} days</td>
+                      <td className="px-4 py-2 text-slate-700">${Number(so.subtotal).toFixed(2)}</td>
+                      <td className="px-4 py-2">
+                        <button onClick={() => releaseOrder(so.id)}
+                          className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-700 font-medium">
+                          Release
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Overdue shipments */}
+            <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-700">Overdue shipments</h2>
+                  <p className="text-xs text-slate-400">SHIPPED orders that have been in transit a long time.</p>
+                </div>
+                {overdueShipments.length > 0 && (
+                  <span className="text-xs bg-amber-100 text-amber-700 px-2.5 py-1 rounded-full font-medium">{overdueShipments.length}</span>
+                )}
+              </div>
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+                  <tr>
+                    <th className="px-4 py-2 text-left">Order</th>
+                    <th className="px-4 py-2 text-left">Store</th>
+                    <th className="px-4 py-2 text-left">Customer</th>
+                    <th className="px-4 py-2 text-left">Days shipped</th>
+                    <th className="px-4 py-2 text-left">Subtotal</th>
+                    <th className="px-4 py-2 text-left">Note</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-50">
+                  {overdueShipments.length === 0 && (
+                    <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">None right now.</td></tr>
+                  )}
+                  {overdueShipments.map(so => (
+                    <tr key={so.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-2 font-medium text-slate-800">#{so._parentOrder.id.slice(-3)}</td>
+                      <td className="px-4 py-2 text-slate-700">{so.sellerProfile?.storeName}</td>
+                      <td className="px-4 py-2 text-slate-500">{so._parentOrder.customer?.name}</td>
+                      <td className="px-4 py-2 text-amber-700 font-medium">{daysSince(so.shippedAt)} days</td>
+                      <td className="px-4 py-2 text-slate-700">${Number(so.subtotal).toFixed(2)}</td>
+                      <td className="px-4 py-2 text-xs text-slate-400">Monitor — no action required</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ── All Orders ── */}
         {tab === 'orders' && (
           <div>
             <div className="flex items-center justify-between mb-5">
               <h1 className="text-xl font-bold text-slate-800">All Orders</h1>
               <div className="flex items-center gap-2">
                 <label className="text-xs text-slate-400">Filter by delivery status:</label>
-                <select
-                  value={orderStatusFilter}
-                  onChange={e => setOrderStatusFilter(e.target.value)}
+                <select value={orderStatusFilter} onChange={e => setOrderStatusFilter(e.target.value)}
                   className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-300">
                   <option value="">All statuses</option>
                   <option value="PROCESSING">Processing</option>
@@ -491,6 +626,7 @@ export default function AdminDashboardPage() {
                         <th className="px-4 py-2 text-left">Subtotal</th>
                         <th className="px-4 py-2 text-left">Delivery</th>
                         <th className="px-4 py-2 text-left">Funds</th>
+                        <th className="px-4 py-2 text-left">Flags</th>
                         <th className="px-4 py-2 text-left">Action</th>
                       </tr>
                     </thead>
@@ -518,14 +654,27 @@ export default function AdminDashboardPage() {
                             }`}>{so.fundStatus}</span>
                           </td>
                           <td className="px-4 py-2">
-                            {so.deliveryStatus === 'PROCESSING' && so.fundStatus === 'HELD' && (
-                              <button
-                                onClick={() => cancelOrder(so.id)}
-                                className="text-xs border border-red-200 text-red-500 px-3 py-1 rounded-lg hover:bg-red-50 font-medium"
-                              >
-                                Cancel order
-                              </button>
-                            )}
+                            <div className="flex flex-wrap gap-1">
+                              {so.cancelEligible && <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-50 text-red-600 border border-red-100">Cancel eligible</span>}
+                              {so.releaseEligible && <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-100">Release eligible</span>}
+                              {so.overdueShipment && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-100">Overdue</span>}
+                            </div>
+                          </td>
+                          <td className="px-4 py-2">
+                            <div className="flex flex-col gap-1.5">
+                              {so.deliveryStatus === 'PROCESSING' && so.fundStatus === 'HELD' && (
+                                <button onClick={() => cancelOrder(so.id)}
+                                  className="text-xs border border-red-200 text-red-500 px-3 py-1 rounded-lg hover:bg-red-50 font-medium">
+                                  Cancel order
+                                </button>
+                              )}
+                              {so.releaseEligible && so.fundStatus === 'HELD' && (
+                                <button onClick={() => releaseOrder(so.id)}
+                                  className="text-xs bg-emerald-600 text-white px-3 py-1 rounded-lg hover:bg-emerald-700 font-medium">
+                                  Release
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -536,6 +685,84 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         )}
+
+        {/* ── Products ── */}
+        {tab === 'products' && (
+          <div>
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h1 className="text-xl font-bold text-slate-800">Products</h1>
+                <p className="text-sm text-slate-400">All products including hidden. Toggle visibility to moderate listings.</p>
+              </div>
+            </div>
+
+            <div className="flex gap-3 mb-4">
+              <input
+                type="text"
+                placeholder="Search by name..."
+                value={productSearch}
+                onChange={e => setProductSearch(e.target.value)}
+                className="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300"
+              />
+              <select value={productStatusFilter} onChange={e => setProductStatusFilter(e.target.value)}
+                className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-300">
+                <option value="">All statuses</option>
+                <option value="ACTIVE">Active</option>
+                <option value="HIDDEN">Hidden</option>
+              </select>
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+                  <tr>
+                    <th className="px-4 py-3 text-left">Product</th>
+                    <th className="px-4 py-3 text-left">Store</th>
+                    <th className="px-4 py-3 text-left">Category</th>
+                    <th className="px-4 py-3 text-left">Price</th>
+                    <th className="px-4 py-3 text-left">Stock</th>
+                    <th className="px-4 py-3 text-left">Status</th>
+                    <th className="px-4 py-3 text-left">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredProducts.length === 0 && (
+                    <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">No products found.</td></tr>
+                  )}
+                  {filteredProducts.map(p => (
+                    <tr key={p.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-medium text-slate-800">{p.name}</td>
+                      <td className="px-4 py-3 text-slate-600">{p.sellerProfile?.storeName}</td>
+                      <td className="px-4 py-3 text-slate-500">{p.category?.name}</td>
+                      <td className="px-4 py-3 text-slate-700">${Number(p.price).toFixed(2)}</td>
+                      <td className="px-4 py-3 text-slate-500">{p.stock}</td>
+                      <td className="px-4 py-3">
+                        {p.status === 'HIDDEN'
+                          ? <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Hidden</span>
+                          : <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Active</span>
+                        }
+                      </td>
+                      <td className="px-4 py-3">
+                        {p.status === 'HIDDEN' ? (
+                          <button onClick={() => setVisibility(p.id, 'ACTIVE')}
+                            className="text-xs bg-slate-800 text-white px-3 py-1.5 rounded-lg hover:bg-slate-900 font-medium">
+                            Unhide
+                          </button>
+                        ) : (
+                          <button onClick={() => setVisibility(p.id, 'HIDDEN')}
+                            className="text-xs border border-slate-200 text-slate-500 px-3 py-1.5 rounded-lg hover:bg-slate-50 font-medium">
+                            Hide
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
       </div>
     </div>
   )
