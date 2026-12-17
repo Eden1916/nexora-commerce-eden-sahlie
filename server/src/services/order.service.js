@@ -4,6 +4,8 @@ const {
   releaseFundsOnConfirm,
   refundForCancellation,
 } = require("./fund.service");
+const { getReviewFlags } = require("../utils/reviewFlags");
+const rules = require("../config/rules");
 
 // ─── CUSTOMER ────────────────────────────────────────────────────────────────
 
@@ -213,7 +215,10 @@ async function updateDeliveryStatus(userId, sellerOrderId, deliveryStatus) {
 async function adminCancelOrder(adminId, sellerOrderId, reason) {
   const sellerOrder = await prisma.sellerOrder.findUnique({
     where: { id: sellerOrderId },
-    include: { orderItems: true },
+    include: {
+      orderItems: true,
+      order: { select: { createdAt: true } },
+    },
   });
 
   if (!sellerOrder) {
@@ -230,6 +235,17 @@ async function adminCancelOrder(adminId, sellerOrderId, reason) {
   if (sellerOrder.fundStatus !== "HELD") {
     throw new AppError(
       `Funds are already ${sellerOrder.fundStatus.toLowerCase()}`,
+      400
+    );
+  }
+
+  const { cancelEligible } = getReviewFlags(sellerOrder);
+  if (!cancelEligible) {
+    const placedAt = sellerOrder.order?.createdAt ?? null;
+    const elapsed = placedAt ? (new Date() - new Date(placedAt)) / (1000 * 60 * 60 * 24) : 0;
+    const remaining = Math.max(0, Math.ceil(rules.cancelAfterDays - elapsed));
+    throw new AppError(
+      `This order is not yet eligible for cancellation (${rules.cancelAfterDays} days after placement). Eligible in ${remaining} day${remaining !== 1 ? "s" : ""}.`,
       400
     );
   }

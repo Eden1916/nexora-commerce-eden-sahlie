@@ -4,6 +4,8 @@ const {
   releaseFundsByAdmin,
   refundFundsByAdmin,
 } = require("./fund.service");
+const { getReviewFlags } = require("../utils/reviewFlags");
+const rules = require("../config/rules");
 
 // ─── CUSTOMER ────────────────────────────────────────────────────────────────
 
@@ -87,10 +89,12 @@ async function getDisputes() {
 }
 
 // POST /api/admin/disputes/:sellerOrderId/release
-// Admin decides in seller's favour — releases funds to seller
+// Admin decides in seller's favour — releases funds to seller.
+// Allowed when: issue reported OR releaseEligible (delivered >= N days, no issue).
 async function adminRelease(adminId, sellerOrderId, reason) {
   const sellerOrder = await prisma.sellerOrder.findUnique({
     where: { id: sellerOrderId },
+    include: { order: { select: { createdAt: true } } },
   });
 
   if (!sellerOrder) {
@@ -104,9 +108,12 @@ async function adminRelease(adminId, sellerOrderId, reason) {
     );
   }
 
-  if (sellerOrder.issueReportedAt === null && sellerOrder.deliveryStatus === "PROCESSING") {
+  const { releaseEligible } = getReviewFlags(sellerOrder);
+  const hasIssue = sellerOrder.issueReportedAt !== null;
+
+  if (!hasIssue && !releaseEligible) {
     throw new AppError(
-      "This order has not shipped and no issue was reported. Use order cancellation for unshipped orders.",
+      `Release is available when an issue was reported, or ${rules.releaseAfterDays} days after delivery with no issue.`,
       400
     );
   }
@@ -119,10 +126,13 @@ async function adminRelease(adminId, sellerOrderId, reason) {
 }
 
 // POST /api/admin/disputes/:sellerOrderId/refund
-// Admin decides in customer's favour — refunds the customer
+// Admin decides in customer's favour — refunds the customer.
+// Allowed when: issue reported OR deliveryStatus SHIPPED/DELIVERED.
+// Blocked when: PROCESSING + no issue (use cancel instead).
 async function adminRefund(adminId, sellerOrderId, reason) {
   const sellerOrder = await prisma.sellerOrder.findUnique({
     where: { id: sellerOrderId },
+    include: { order: { select: { createdAt: true } } },
   });
 
   if (!sellerOrder) {
@@ -136,7 +146,10 @@ async function adminRefund(adminId, sellerOrderId, reason) {
     );
   }
 
-  if (sellerOrder.issueReportedAt === null && sellerOrder.deliveryStatus === "PROCESSING") {
+  const hasIssue = sellerOrder.issueReportedAt !== null;
+  const shipped = ["SHIPPED", "DELIVERED"].includes(sellerOrder.deliveryStatus);
+
+  if (!hasIssue && !shipped) {
     throw new AppError(
       "This order has not shipped and no issue was reported. Use order cancellation for unshipped orders.",
       400

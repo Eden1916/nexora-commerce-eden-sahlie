@@ -1,10 +1,10 @@
 const prisma = require("../config/prisma");
 const { adminCancelOrder } = require("../services/order.service");
 const AppError = require("../errors/AppError");
+const { getReviewFlags } = require("../utils/reviewFlags");
 
 // GET /api/admin/dashboard
-// Returns counts: users, sellers (approved), products, orders
-// and the full fund transaction ledger
+// Returns counts, pre-computed fund totals, and the full fund ledger.
 exports.getDashboard = async (req, res) => {
   try {
     const [
@@ -36,6 +36,17 @@ exports.getDashboard = async (req, res) => {
       }),
     ]);
 
+    // Pre-compute fund totals so the client doesn't need to aggregate
+    const held = fundTransactions
+      .filter((t) => t.transactionType === "HOLD")
+      .reduce((s, t) => s + Number(t.amount), 0);
+    const released = fundTransactions
+      .filter((t) => t.transactionType === "RELEASE")
+      .reduce((s, t) => s + Number(t.amount), 0);
+    const refunded = fundTransactions
+      .filter((t) => t.transactionType === "REFUND")
+      .reduce((s, t) => s + Number(t.amount), 0);
+
     res.json({
       status: "success",
       dashboard: {
@@ -44,6 +55,11 @@ exports.getDashboard = async (req, res) => {
           approvedSellers: sellerCount,
           products: productCount,
           orders: orderCount,
+        },
+        fundTotals: {
+          held: Math.round((held - released - refunded) * 100) / 100,
+          released: Math.round(released * 100) / 100,
+          refunded: Math.round(refunded * 100) / 100,
         },
         fundLedger: fundTransactions,
       },
@@ -77,6 +93,7 @@ exports.getSellers = async (req, res) => {
   }
 };
 
+// POST /api/admin/orders/:sellerOrderId/cancel
 exports.adminCancelOrder = async (req, res) => {
   try {
     const { sellerOrderId } = req.params;
@@ -98,6 +115,7 @@ exports.adminCancelOrder = async (req, res) => {
   }
 };
 
+// GET /api/admin/orders — all orders, each seller order annotated with review flags
 exports.getAllOrders = async (req, res) => {
   try {
     const orders = await prisma.order.findMany({
@@ -108,6 +126,7 @@ exports.getAllOrders = async (req, res) => {
         sellerOrders: {
           include: {
             sellerProfile: { select: { storeName: true } },
+            order: { select: { createdAt: true } },
             orderItems: {
               include: {
                 product: { select: { id: true, name: true } },
@@ -118,9 +137,78 @@ exports.getAllOrders = async (req, res) => {
       },
     });
 
-    res.json({ status: "success", orders });
+    const now = new Date();
+    const annotated = orders.map((order) => ({
+      ...order,
+      sellerOrders: order.sellerOrders.map((so) => ({
+        ...so,
+        ...getReviewFlags(so, now),
+      })),
+    }));
+
+    res.json({ status: "success", orders: annotated });
   } catch (err) {
     console.error("Get all orders error:", err);
+    res.status(500).json({ status: "error", message: "Internal server error" });
+  }
+};
+
+// GET /api/admin/products — all products including HIDDEN, with optional ?search= and ?status=
+exports.getAdminProducts = async (req, res) => {
+  try {
+    const { search, status } = req.query;
+
+    const where = {};
+    if (search) {
+      where.name = { contains: search, mode: "insensitive" };
+    }
+    if (status) {
+      const upper = status.toUpperCase();
+      if (!["ACTIVE", "HIDDEN"].includes(upper)) {
+        return res.status(400).json({ status: "error", message: "status must be ACTIVE or HIDDEN" });
+      }
+      where.status = upper;
+    }
+
+    const products = await prisma.product.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      include: {
+        category: { select: { id: true, name: true } },
+        sellerProfile: { select: { storeName: true } },
+      },
+    });
+
+    res.json({ status: "success", products });
+  } catch (err) {
+    console.error("Admin get products error:", err);
+    res.status(500).json({ status: "error", message: "Internal server error" });
+  }
+};
+
+// PATCH /api/admin/products/:id/visibility — set status to ACTIVE or HIDDEN
+exports.setProductVisibility = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    const existing = await prisma.product.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ status: "error", message: "Product not found" });
+    }
+
+    const updated = await prisma.product.update({
+      where: { id },
+      data: { status },
+      include: {
+        category: { select: { id: true, name: true } },
+        sellerProfile: { select: { storeName: true } },
+      },
+    });
+
+    res.json({ status: "success", product: updated });
+  } catch (err) {
+    console.error("Admin set visibility error:", err);
     res.status(500).json({ status: "error", message: "Internal server error" });
   }
 };

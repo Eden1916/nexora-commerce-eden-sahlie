@@ -238,6 +238,16 @@ function validateReport(req, res, next) {
   next();
 }
 
+// ─── ADMIN PRODUCT VISIBILITY ────────────────────────────────────────────────
+
+function validateProductVisibility(req, res, next) {
+  const { status } = req.body || {};
+  if (!["ACTIVE", "HIDDEN"].includes(status)) {
+    return fail(res, "status must be ACTIVE or HIDDEN");
+  }
+  next();
+}
+
 module.exports = {
   validateRegister,
   validateLogin,
@@ -247,4 +257,5 @@ module.exports = {
   validateProductCreate,
   validateProductUpdate,
   validateReport,
+  validateProductVisibility,
 };

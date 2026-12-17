@@ -182,6 +182,9 @@ These variables are read by the server. For Docker, set them in a root `.env` fi
 | `ADMIN_EMAIL` | Email of the administrator created by `npm run seed` |
 | `ADMIN_PASSWORD` | Password of the administrator created by `npm run seed` (admin step is skipped if empty) |
 | `ADMIN_NAME` | Display name of the administrator (default: `Administrator`) |
+| `REVIEW_CANCEL_DAYS` | Days after placement before admin can cancel a PROCESSING order (default: `5`) |
+| `REVIEW_RELEASE_DAYS` | Days after delivery before admin can release funds without a dispute (default: `7`) |
+| `REVIEW_OVERDUE_DAYS` | Days after shipment before admin sees an overdue-shipment flag (default: `14`) |
 
 ---
 
