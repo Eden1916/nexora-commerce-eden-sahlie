@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
 import api from '../../api/axios'
+import ConfirmModal from '../../components/ConfirmModal'
 
 export default function SellerProductsPage() {
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
+  const [approvalStatus, setApprovalStatus] = useState(null) // null = loading
   const [form, setForm] = useState({ name: '', description: '', price: '0.00', stock: '0', imageUrl: '', categoryId: '' })
   const [editId, setEditId] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [modal, setModal] = useState(null)
+
+  const approved = approvalStatus === 'APPROVED'
 
   async function fetchProducts() {
     const r = await api.get('/seller/my-products')
@@ -18,6 +23,7 @@ export default function SellerProductsPage() {
   useEffect(() => {
     fetchProducts()
     api.get('/categories').then(r => setCategories(r.data.categories))
+    api.get('/seller/profile').then(r => setApprovalStatus(r.data.sellerProfile.approvalStatus)).catch(() => {})
   }, [])
 
   function startEdit(p) {
@@ -46,23 +52,77 @@ export default function SellerProductsPage() {
       resetForm()
       fetchProducts()
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed')
+      const msg = err.response?.data?.message || 'Failed'
+      setModal({ variant: 'danger', title: 'Could not save product', message: msg, primaryLabel: 'OK', secondaryLabel: null, onPrimary: closeModal })
     }
   }
 
   async function toggleStatus(p) {
-    await api.patch(`/products/${p.id}`, { status: p.status === 'ACTIVE' ? 'HIDDEN' : 'ACTIVE' })
-    fetchProducts()
+    try {
+      await api.patch(`/products/${p.id}`, { status: p.status === 'ACTIVE' ? 'HIDDEN' : 'ACTIVE' })
+      fetchProducts()
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to update product'
+      setModal({ variant: 'danger', title: 'Could not update product', message: msg, primaryLabel: 'OK', secondaryLabel: null, onPrimary: closeModal })
+    }
   }
 
-  async function deleteProduct(id) {
-    if (!confirm('Delete this product?')) return
-    await api.delete(`/products/${id}`)
-    fetchProducts()
+  function closeModal() { setModal(null) }
+
+  async function doDelete(id) {
+    try {
+      await api.delete(`/products/${id}`)
+      fetchProducts()
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to delete product'
+      if (err.response?.status === 409) {
+        setModal({
+          variant: 'danger',
+          title: 'Cannot delete product',
+          message: msg,
+          primaryLabel: 'Hide product',
+          secondaryLabel: 'Cancel',
+          onPrimary: async () => {
+            closeModal()
+            try {
+              await api.patch(`/products/${id}`, { status: 'HIDDEN' })
+              fetchProducts()
+            } catch (hideErr) {
+              setError(hideErr.response?.data?.message || 'Failed to hide product')
+            }
+          },
+        })
+      } else {
+        setError(msg)
+      }
+    }
+  }
+
+  function deleteProduct(id) {
+    setModal({
+      variant: 'danger',
+      title: 'Delete product',
+      message: 'This will permanently remove the product from your store. This cannot be undone.',
+      primaryLabel: 'Delete',
+      secondaryLabel: 'Cancel',
+      onPrimary: () => { closeModal(); doDelete(id) },
+    })
   }
 
   return (
     <div className="flex gap-5">
+      {modal && (
+        <ConfirmModal
+          open={true}
+          variant={modal.variant}
+          title={modal.title}
+          message={modal.message}
+          primaryLabel={modal.primaryLabel}
+          secondaryLabel={modal.secondaryLabel}
+          onPrimary={modal.onPrimary}
+          onSecondary={closeModal}
+        />
+      )}
       {/* Left sidebar nav — matches wireframe */}
       <aside className="w-44 shrink-0">
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-3">
@@ -96,11 +156,19 @@ export default function SellerProductsPage() {
             <h1 className="text-xl font-bold text-slate-800">My Products</h1>
             <p className="text-sm text-slate-400">Manage your listings, pricing, and inventory.</p>
           </div>
-          <button onClick={() => { resetForm(); document.getElementById('add-form').scrollIntoView({ behavior: 'smooth' }) }}
-            className="text-sm bg-slate-800 text-white px-4 py-2 rounded-lg hover:bg-slate-900 font-medium">
+          <button
+            onClick={() => { resetForm(); document.getElementById('add-form').scrollIntoView({ behavior: 'smooth' }) }}
+            disabled={!approved}
+            className="text-sm bg-slate-800 text-white px-4 py-2 rounded-lg hover:bg-slate-900 font-medium disabled:opacity-40 disabled:cursor-not-allowed">
             + Add Product
           </button>
         </div>
+
+        {approvalStatus !== null && !approved && (
+          <div className="bg-amber-50 border border-amber-100 text-amber-700 text-sm px-4 py-3 rounded-lg mb-5">
+            ⚠️ Your seller account is not approved, so you can't create, edit, show, hide or delete products.
+          </div>
+        )}
 
         {/* Products table */}
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden mb-5">
@@ -147,11 +215,14 @@ export default function SellerProductsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex gap-3 text-xs text-slate-500">
-                        <button onClick={() => startEdit(p)} className="hover:text-slate-800 font-medium">Edit</button>
-                        <button onClick={() => toggleStatus(p)} className="hover:text-slate-800 font-medium">
+                        <button onClick={() => startEdit(p)} disabled={!approved}
+                          className="font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:text-slate-800">Edit</button>
+                        <button onClick={() => toggleStatus(p)} disabled={!approved}
+                          className="font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:text-slate-800">
                           {p.status === 'ACTIVE' ? 'Hide' : 'Show'}
                         </button>
-                        <button onClick={() => deleteProduct(p.id)} className="hover:text-red-500 font-medium">Delete</button>
+                        <button onClick={() => deleteProduct(p.id)} disabled={!approved}
+                          className="font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:text-red-500">Delete</button>
                       </div>
                     </td>
                   </tr>
@@ -224,7 +295,8 @@ export default function SellerProductsPage() {
             <p className="text-xs text-slate-400">Changes are saved to this demo session only.</p>
             <div className="flex gap-2">
               {editId && <button onClick={resetForm} className="text-sm text-slate-500 px-4 py-2 hover:underline">Cancel</button>}
-              <button onClick={handleSave} className="text-sm bg-slate-800 text-white px-6 py-2 rounded-lg hover:bg-slate-900 font-medium">
+              <button onClick={handleSave} disabled={!approved}
+                className="text-sm bg-slate-800 text-white px-6 py-2 rounded-lg hover:bg-slate-900 font-medium disabled:opacity-40 disabled:cursor-not-allowed">
                 Save
               </button>
             </div>

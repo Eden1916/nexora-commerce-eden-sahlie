@@ -86,17 +86,7 @@ export default function Navbar() {
         )}
 
         {user?.role === 'ADMIN' && (
-          <>
-            <Link to="/admin" className="text-slate-600 hover:text-slate-800">Dashboard</Link>
-            <Link to="/admin#disputes" className="flex items-center gap-1 text-slate-600 hover:text-slate-800">
-              Disputes
-              {adminDisputes > 0 && (
-                <span className="bg-red-500 text-white text-[10px] font-semibold leading-none min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">
-                  {badgeLabel(adminDisputes)}
-                </span>
-              )}
-            </Link>
-          </>
+          <Link to="/admin" className="text-slate-600 hover:text-slate-800">Dashboard</Link>
         )}
 
         {!user ? (

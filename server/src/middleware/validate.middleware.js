@@ -248,6 +248,16 @@ function validateProductVisibility(req, res, next) {
   next();
 }
 
+// ─── ADMIN REVOKE SELLER ─────────────────────────────────────────────────────
+
+function validateRevoke(req, res, next) {
+  const { productAction } = req.body || {};
+  if (!["HIDE", "DELETE_UNORDERED", "KEEP"].includes(productAction)) {
+    return fail(res, "productAction must be HIDE, DELETE_UNORDERED or KEEP");
+  }
+  next();
+}
+
 module.exports = {
   validateRegister,
   validateLogin,
@@ -258,4 +268,5 @@ module.exports = {
   validateProductUpdate,
   validateReport,
   validateProductVisibility,
+  validateRevoke,
 };

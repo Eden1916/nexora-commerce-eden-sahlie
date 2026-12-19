@@ -9,8 +9,9 @@ const {
   adminCancelOrder,
   getAdminProducts,
   setProductVisibility,
+  revokeSeller,
 } = require("../controllers/admin.controller");
-const { validateProductVisibility } = require("../middleware/validate.middleware");
+const { validateProductVisibility, validateRevoke } = require("../middleware/validate.middleware");
 
 router.use(authenticate, requireRole("ADMIN"));
 
@@ -285,5 +286,65 @@ router.get("/products", getAdminProducts);
  *         description: Product not found
  */
 router.patch("/products/:id/visibility", validateProductVisibility, setProductVisibility);
+
+/**
+ * @swagger
+ * /admin/sellers/{id}/revoke:
+ *   post:
+ *     summary: Revoke an approved seller and choose what happens to their products
+ *     description: |
+ *       Sets the seller's approvalStatus to REJECTED in a single transaction,
+ *       then applies productAction to their products:
+ *       - HIDE: set all products to HIDDEN
+ *       - DELETE_UNORDERED: delete products with no orders, hide the rest
+ *       - KEEP: leave products unchanged
+ *     tags: [Admin]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [productAction]
+ *             properties:
+ *               productAction:
+ *                 type: string
+ *                 enum: [HIDE, DELETE_UNORDERED, KEEP]
+ *     responses:
+ *       200:
+ *         description: Seller revoked; summary of product actions returned
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 status:
+ *                   type: string
+ *                 sellerProfile:
+ *                   $ref: '#/components/schemas/SellerProfile'
+ *                 summary:
+ *                   type: object
+ *                   properties:
+ *                     hidden:
+ *                       type: integer
+ *                     deleted:
+ *                       type: integer
+ *                     kept:
+ *                       type: integer
+ *       400:
+ *         description: Invalid productAction or seller not APPROVED
+ *       404:
+ *         description: Seller profile not found
+ */
+router.post("/sellers/:id/revoke", validateRevoke, revokeSeller);
 
 module.exports = router;

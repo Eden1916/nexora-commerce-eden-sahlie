@@ -227,10 +227,27 @@ exports.deleteProduct = async (req, res) => {
       return res.status(403).json({ status: "error", message: "You can only delete your own products" });
     }
 
+    // Reject delete if the product has been ordered
+    const orderItemCount = await prisma.orderItem.count({
+      where: { productId: req.params.id },
+    });
+    if (orderItemCount > 0) {
+      return res.status(409).json({
+        status: "error",
+        message: "This product appears in existing orders and cannot be deleted. Hide it instead.",
+      });
+    }
+
     await prisma.product.delete({ where: { id: req.params.id } });
 
     res.json({ status: "success", message: "Product deleted" });
   } catch (err) {
+    if (err.code === "P2003") {
+      return res.status(409).json({
+        status: "error",
+        message: "This product appears in existing orders and cannot be deleted. Hide it instead.",
+      });
+    }
     console.error("Delete product error:", err);
     res.status(500).json({ status: "error", message: "Internal server error" });
   }

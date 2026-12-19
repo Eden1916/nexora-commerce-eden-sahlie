@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { useNotifications } from '../../context/NotificationContext'
 import { getOrderOverallStatus, orderToneClass } from '../../utils/orderStatus'
 import { parseShippingAddress } from '../../utils/parseAddress'
+import ConfirmModal from '../../components/ConfirmModal'
 
 const fundBadge = {
   HOLD: 'bg-slate-100 text-slate-600',
@@ -29,6 +30,8 @@ export default function AdminDashboardPage() {
   const [ledgerTypeFilter, setLedgerTypeFilter] = useState('')
   const [productSearch, setProductSearch] = useState('')
   const [productStatusFilter, setProductStatusFilter] = useState('')
+  const [modal, setModal] = useState(null)
+  const [revokeTarget, setRevokeTarget] = useState(null) // { seller, totalProducts, orderedCount }
   const { refreshAdmin } = useNotifications()
   const location = useLocation()
 
@@ -40,20 +43,25 @@ export default function AdminDashboardPage() {
   }, [location.hash])
 
   async function fetchAll() {
-    const [dash, disp, sell, orders, prods] = await Promise.all([
-      api.get('/admin/dashboard'),
-      api.get('/admin/disputes'),
-      api.get('/admin/sellers', { params: { status: 'PENDING' } }),
-      api.get('/admin/orders'),
-      api.get('/admin/products'),
-    ])
-    setDashboard(dash.data.dashboard)
-    setDisputes(disp.data.disputes)
-    setSellers(sell.data.sellers)
-    setAllOrders(orders.data.orders)
-    setAdminProducts(prods.data.products)
-    setLoading(false)
-    refreshAdmin()
+    try {
+      const [dash, disp, sell, orders, prods] = await Promise.all([
+        api.get('/admin/dashboard'),
+        api.get('/admin/disputes'),
+        api.get('/admin/sellers'),
+        api.get('/admin/orders'),
+        api.get('/admin/products'),
+      ])
+      setDashboard(dash.data.dashboard)
+      setDisputes(disp.data.disputes)
+      setSellers(sell.data.sellers)
+      setAllOrders(orders.data.orders)
+      setAdminProducts(prods.data.products)
+      refreshAdmin()
+    } catch (err) {
+      notify(err.response?.data?.message || 'Failed to load dashboard data', true)
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [])
@@ -109,6 +117,34 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function revokeSellerWithProducts(seller, productAction) {
+    setRevokeTarget(null)
+    try {
+      const r = await api.post(`/admin/sellers/${seller.id}/revoke`, { productAction })
+      const { hidden, deleted, kept } = r.data.summary
+      setModal({
+        variant: 'info',
+        title: 'Seller revoked',
+        message: `${seller.storeName} has been revoked. Products: ${hidden} hidden, ${deleted} deleted, ${kept} left visible.`,
+        primaryLabel: 'OK',
+        secondaryLabel: null,
+        onPrimary: closeModal,
+      })
+      fetchAll()
+    } catch (err) {
+      notify(err.response?.data?.message || 'Failed to revoke seller', true)
+    }
+  }
+
+  function openRevokeDialog(seller) {
+    const total = adminProducts.filter(p => {
+      return p.sellerProfile?.storeName === seller.storeName
+    })
+    const ordered = total.filter(p => p._count?.orderItems > 0).length
+    const unordered = total.length - ordered
+    setRevokeTarget({ seller, totalProducts: total.length, orderedCount: ordered, unorderedCount: unordered })
+  }
+
   async function setVisibility(productId, status) {
     try {
       await api.patch(`/admin/products/${productId}/visibility`, { status })
@@ -120,6 +156,9 @@ export default function AdminDashboardPage() {
   }
 
   if (loading) return <p className="text-slate-400 py-16 text-center">Loading dashboard...</p>
+  if (!dashboard) return <p className="text-red-500 py-16 text-center">Failed to load dashboard. Make sure you are logged in as an admin and try refreshing.</p>
+
+  function closeModal() { setModal(null) }
 
   const { counts, fundLedger, fundTotals } = dashboard
 
@@ -159,6 +198,7 @@ export default function AdminDashboardPage() {
   ]
 
   return (
+    <>
     <div className="flex gap-5">
       {/* Left sidebar */}
       <aside className="w-44 shrink-0">
@@ -181,7 +221,7 @@ export default function AdminDashboardPage() {
                   <span className="ml-auto bg-red-500 text-white text-xs px-1.5 py-0.5 rounded-full">{disputes.length}</span>
                 )}
                 {item.key === 'sellers' && sellers.length > 0 && (
-                  <span className="ml-auto bg-amber-500 text-white text-xs px-1.5 py-0.5 rounded-full">{sellers.length}</span>
+                  <span className="ml-auto bg-amber-500 text-white text-xs px-1.5 py-0.5 rounded-full">{sellers.filter(s => s.approvalStatus === 'PENDING').length}</span>
                 )}
                 {item.key === 'review' && reviewCount > 0 && (
                   <span className="ml-auto bg-orange-500 text-white text-xs px-1.5 py-0.5 rounded-full">{reviewCount}</span>
@@ -305,11 +345,11 @@ export default function AdminDashboardPage() {
           <div>
             <div className="flex justify-between items-center mb-5">
               <div>
-                <h1 className="text-xl font-bold text-slate-800">Seller Applications</h1>
-                <p className="text-sm text-slate-400">Review new stores before they join the marketplace.</p>
+                <h1 className="text-xl font-bold text-slate-800">Sellers</h1>
+                <p className="text-sm text-slate-400">Approve applications and manage existing seller accounts.</p>
               </div>
               <span className="text-xs bg-amber-100 text-amber-700 px-3 py-1 rounded-full font-medium">
-                {sellers.length} pending review
+                {sellers.filter(s => s.approvalStatus === 'PENDING').length} pending review
               </span>
             </div>
 
@@ -327,7 +367,7 @@ export default function AdminDashboardPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {sellers.length === 0 && (
-                    <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">No pending applications.</td></tr>
+                    <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">No sellers yet.</td></tr>
                   )}
                   {sellers.map(s => (
                     <tr key={s.id} className="hover:bg-slate-50">
@@ -336,19 +376,35 @@ export default function AdminDashboardPage() {
                       <td className="px-4 py-3 text-slate-500">{s.user.email}</td>
                       <td className="px-4 py-3 text-slate-400 text-xs">{new Date(s.user.createdAt).toLocaleDateString()}</td>
                       <td className="px-4 py-3">
-                        <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Pending</span>
+                        {s.approvalStatus === 'PENDING' && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Pending</span>}
+                        {s.approvalStatus === 'APPROVED' && <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">Approved</span>}
+                        {s.approvalStatus === 'REJECTED' && <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full">Rejected</span>}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex gap-2">
+                        {s.approvalStatus === 'PENDING' && (
+                          <div className="flex gap-2">
+                            <button onClick={() => handleSellerApproval(s.id, 'approve')}
+                              className="text-xs bg-slate-800 text-white px-3 py-1.5 rounded-lg hover:bg-slate-900 font-medium">
+                              Approve
+                            </button>
+                            <button onClick={() => handleSellerApproval(s.id, 'reject')}
+                              className="text-xs border border-slate-200 text-slate-500 px-3 py-1.5 rounded-lg hover:bg-slate-50 font-medium">
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                        {s.approvalStatus === 'APPROVED' && (
+                          <button onClick={() => openRevokeDialog(s)}
+                            className="text-xs border border-red-200 text-red-500 px-3 py-1.5 rounded-lg hover:bg-red-50 font-medium">
+                            Revoke approval
+                          </button>
+                        )}
+                        {s.approvalStatus === 'REJECTED' && (
                           <button onClick={() => handleSellerApproval(s.id, 'approve')}
                             className="text-xs bg-slate-800 text-white px-3 py-1.5 rounded-lg hover:bg-slate-900 font-medium">
-                            Approve
+                            Re-approve
                           </button>
-                          <button onClick={() => handleSellerApproval(s.id, 'reject')}
-                            className="text-xs border border-slate-200 text-slate-500 px-3 py-1.5 rounded-lg hover:bg-slate-50 font-medium">
-                            Reject
-                          </button>
-                        </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -765,5 +821,55 @@ export default function AdminDashboardPage() {
 
       </div>
     </div>
+
+    {modal && (
+      <ConfirmModal
+        open={true}
+        variant={modal.variant}
+        title={modal.title}
+        message={modal.message}
+        primaryLabel={modal.primaryLabel}
+        secondaryLabel={modal.secondaryLabel}
+        onPrimary={modal.onPrimary}
+        onSecondary={closeModal}
+      />
+    )}
+
+    {revokeTarget && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true">
+        <div className="absolute inset-0 bg-black/40" onClick={() => setRevokeTarget(null)} />
+        <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6">
+          <h2 className="text-base font-semibold text-slate-800 mb-1">
+            Revoke approval for {revokeTarget.seller.storeName}?
+          </h2>
+          <p className="text-sm text-slate-500 mb-1">
+            This seller has <strong>{revokeTarget.totalProducts}</strong> product{revokeTarget.totalProducts !== 1 ? 's' : ''}.
+          </p>
+          <p className="text-sm text-slate-600 mb-5">Choose what happens to this seller's products.</p>
+          <div className="flex flex-col gap-2 mb-5">
+            <button onClick={() => revokeSellerWithProducts(revokeTarget.seller, 'HIDE')}
+              className="text-sm border border-slate-200 text-slate-700 px-4 py-2.5 rounded-lg hover:bg-slate-50 text-left font-medium">
+              Hide all products
+            </button>
+            <button onClick={() => revokeSellerWithProducts(revokeTarget.seller, 'DELETE_UNORDERED')}
+              className="text-sm border border-slate-200 text-slate-700 px-4 py-2.5 rounded-lg hover:bg-slate-50 text-left font-medium">
+              Delete products without orders
+              <span className="block text-xs text-slate-400 font-normal mt-0.5">products that have orders are hidden instead</span>
+            </button>
+            <button onClick={() => revokeSellerWithProducts(revokeTarget.seller, 'KEEP')}
+              className="text-sm border border-slate-200 text-slate-700 px-4 py-2.5 rounded-lg hover:bg-slate-50 text-left font-medium">
+              Leave products visible
+            </button>
+          </div>
+          <div className="flex justify-end">
+            <button onClick={() => setRevokeTarget(null)}
+              className="text-sm border border-slate-200 text-slate-500 px-4 py-2 rounded-lg hover:bg-slate-50 font-medium">
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   )
 }

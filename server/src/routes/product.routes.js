@@ -220,6 +220,19 @@ router.post("/", authenticate, requireRole("SELLER"), validateProductCreate, cre
  *                 approvalStatus:
  *                   type: string
  *                   enum: [PENDING, REJECTED]
+ *       409:
+ *         description: Product appears in existing orders
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 status:
+ *                   type: string
+ *                   example: error
+ *                 message:
+ *                   type: string
+ *                   example: This product appears in existing orders and cannot be deleted. Hide it instead.
  */
 router.get("/:id", getProductById);
 router.patch("/:id", authenticate, requireRole("SELLER"), validateProductUpdate, updateProduct);

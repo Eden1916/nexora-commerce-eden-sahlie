@@ -212,3 +212,92 @@ exports.setProductVisibility = async (req, res) => {
     res.status(500).json({ status: "error", message: "Internal server error" });
   }
 };
+
+// POST /api/admin/sellers/:id/revoke
+// Revokes an APPROVED seller and applies a chosen product action in one transaction.
+exports.revokeSeller = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { productAction } = req.body; // validated: HIDE | DELETE_UNORDERED | KEEP
+
+    const sellerProfile = await prisma.sellerProfile.findUnique({
+      where: { id },
+    });
+
+    if (!sellerProfile) {
+      return res.status(404).json({ status: "error", message: "Seller profile not found" });
+    }
+
+    if (sellerProfile.approvalStatus !== "APPROVED") {
+      return res.status(400).json({
+        status: "error",
+        message: "Only an approved seller can be revoked",
+      });
+    }
+
+    const products = await prisma.product.findMany({
+      where: { sellerId: id },
+      select: {
+        id: true,
+        status: true,
+        _count: { select: { orderItems: true } },
+      },
+    });
+
+    const withOrders = products.filter((p) => p._count.orderItems > 0).map((p) => p.id);
+    const withoutOrders = products.filter((p) => p._count.orderItems === 0).map((p) => p.id);
+
+    let hidden = 0;
+    let deleted = 0;
+    let kept = 0;
+
+    const updatedProfile = await prisma.$transaction(async (tx) => {
+      // Always revoke first
+      const profile = await tx.sellerProfile.update({
+        where: { id },
+        data: { approvalStatus: "REJECTED", approvedAt: null },
+      });
+
+      if (productAction === "HIDE") {
+        if (products.length > 0) {
+          await tx.product.updateMany({
+            where: { sellerId: id },
+            data: { status: "HIDDEN" },
+          });
+        }
+        hidden = products.length;
+
+      } else if (productAction === "DELETE_UNORDERED") {
+        // Delete cart items for products without orders first (FK constraint)
+        if (withoutOrders.length > 0) {
+          await tx.cartItem.deleteMany({ where: { productId: { in: withoutOrders } } });
+          await tx.product.deleteMany({ where: { id: { in: withoutOrders } } });
+        }
+        // Hide products that have orders
+        if (withOrders.length > 0) {
+          await tx.product.updateMany({
+            where: { id: { in: withOrders } },
+            data: { status: "HIDDEN" },
+          });
+        }
+        deleted = withoutOrders.length;
+        hidden = withOrders.length;
+
+      } else {
+        // KEEP — leave products unchanged, just count them
+        kept = products.length;
+      }
+
+      return profile;
+    });
+
+    res.json({
+      status: "success",
+      sellerProfile: updatedProfile,
+      summary: { hidden, deleted, kept },
+    });
+  } catch (err) {
+    console.error("Admin revoke seller error:", err);
+    res.status(500).json({ status: "error", message: "Internal server error" });
+  }
+};

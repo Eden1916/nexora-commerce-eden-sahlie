@@ -107,7 +107,7 @@ export default function SellerProfilePage() {
               )}
               {profile?.approvalStatus === 'REJECTED' && (
                 <p className="text-xs text-red-600 mt-3 bg-red-50 px-3 py-2 rounded-lg">
-                  ✕ Your seller application was rejected. Contact support for more information.
+                  ✕ Your seller application was not approved. You can't create or manage products with this account.
                 </p>
               )}
             </div>
